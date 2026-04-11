@@ -188,7 +188,8 @@ class SavedNotesFragment : Fragment() {
             onEditClick = { note -> handleNoteClick(note) },
             onShareClick = { note -> shareNote(note) },
             onExportClick = { note -> exportNote(note) },
-            onPinClick = { note -> noteViewModel.togglePin(note) }
+            onPinClick = { note -> noteViewModel.togglePin(note) },
+            onReminderClick = { note -> NoteUtils.showReminderDialog(requireContext(), note, noteViewModel) }
         )
 
         binding.rvNotes.apply {

@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
@@ -13,7 +12,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.royals.voicenotes.Constants
 import com.royals.voicenotes.databinding.FragmentHomeBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +64,8 @@ class HomeFragment : Fragment() {
             onEditClick = { note -> handleNoteClick(note) },
             onShareClick = { note -> shareNote(note) },
             onExportClick = { note -> exportNote(note) },
-            onPinClick = { note -> noteViewModel.togglePin(note) }
+            onPinClick = { note -> noteViewModel.togglePin(note) },
+            onReminderClick = { note -> NoteUtils.showReminderDialog(requireContext(), note, noteViewModel) }
         )
 
         binding.recyclerViewNotes.apply {

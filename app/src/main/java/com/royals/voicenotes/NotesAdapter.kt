@@ -16,7 +16,8 @@ class NotesAdapter(
     private val onEditClick: (Note) -> Unit,
     private val onShareClick: (Note) -> Unit,
     private val onExportClick: (Note) -> Unit,
-    private val onPinClick: (Note) -> Unit = {}
+    private val onPinClick: (Note) -> Unit = {},
+    private val onReminderClick: (Note) -> Unit = {}
 ) : ListAdapter<Note, NotesAdapter.NoteViewHolder>(NoteDiffCallback()) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NoteViewHolder {
@@ -64,6 +65,11 @@ class NotesAdapter(
                 binding.btnEdit.setOnClickListener { onEditClick(note) }
                 binding.btnShare.setOnClickListener { onShareClick(note) }
                 binding.btnExport.setOnClickListener { onExportClick(note) }
+                binding.btnReminder.setOnClickListener { onReminderClick(note) }
+
+                // Highlight bell if reminder is active
+                val reminderColor = if (note.hasReminder()) Color.parseColor("#E53935") else Color.parseColor("#9E9E9E")
+                binding.btnReminder.setColorFilter(reminderColor, PorterDuff.Mode.SRC_IN)
 
                 // Card click - but NOT intercept child button clicks
                 binding.root.setOnClickListener { onEditClick(note) }

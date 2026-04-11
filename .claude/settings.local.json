@@ -12,7 +12,8 @@
       "Read(//c/Users/Sumit Singh/AndroidStudioProjects/VoiceNotes/$LOCALAPPDATA/Programs/Android Studio/**)",
       "Read(//c/Users/Sumit Singh/AndroidStudioProjects/VoiceNotes/$HOME/.jdks/**)",
       "Bash(\"C:/Program Files/Android/Android Studio/jbr/bin/java\" -version 2>&1)",
-      "Bash(cd:*)"
+      "Bash(cd:*)",
+      "Skill(update-config)"
     ]
   }
 }

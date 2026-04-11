@@ -1,7 +1,10 @@
 package com.royals.voicenotes
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Menu
@@ -38,6 +41,10 @@ class MainActivity : AppCompatActivity() {
         uri?.let { handleRestoreFile(it) }
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* permission result handled silently; reminder will still fire on older API */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply saved dark mode preference before setContentView
         applySavedTheme()
@@ -47,8 +54,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setupActionBar()
-        setupNavigation()
         observeViewModel()
+        setupNavigation()
+        requestNotificationPermissionIfNeeded()
 
         // Show biometric prompt if enabled
         if (BiometricHelper.isBiometricEnabled(this) && !isAuthenticated) {
@@ -75,6 +83,16 @@ class MainActivity : AppCompatActivity() {
                 finish() // Close app if auth fails/cancelled
             }
         )
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     private fun setupActionBar() {
@@ -257,6 +275,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle(getString(R.string.delete_all_title))
             .setMessage(getString(R.string.delete_all_confirmation))
             .setPositiveButton(getString(R.string.action_delete_all_confirm)) { _, _ ->
+                // Cancel any scheduled reminder alarms before wiping all notes
+                noteViewModel.allNotes.value?.forEach { note ->
+                    if (note.hasReminder()) ReminderHelper.cancelReminder(this, note.id)
+                }
                 noteViewModel.deleteAll()
             }
             .setNegativeButton(getString(R.string.action_cancel), null)

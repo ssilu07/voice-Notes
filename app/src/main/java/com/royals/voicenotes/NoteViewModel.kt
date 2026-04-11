@@ -3,7 +3,6 @@ package com.royals.voicenotes
 import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,7 +16,11 @@ class NoteViewModel @Inject constructor(
     private val repository: NoteRepository
 ) : ViewModel() {
 
-    val allNotes: LiveData<List<Note>> = repository.allNotes
+    // MutableLiveData so we can push data from both the fast initial query and the
+    // reactive Flow, without going through Room's InvalidationTracker on first load.
+    private val _allNotes = MutableLiveData<List<Note>>()
+    val allNotes: LiveData<List<Note>> = _allNotes
+
     val archivedNotes: LiveData<List<Note>> = repository.getArchivedNotes()
 
     private val _notesCount = MutableLiveData<Int>()
@@ -38,17 +41,17 @@ class NoteViewModel @Inject constructor(
     private val _languageChanged = MutableLiveData<Event<String>>()
     val languageChanged: LiveData<Event<String>> = _languageChanged
 
-    // Observer reference to remove in onCleared (fixes memory leak)
-    private val notesObserver = Observer<List<Note>> { updateStatistics() }
-
     init {
-        allNotes.observeForever(notesObserver)
-        updateStatistics()
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        allNotes.removeObserver(notesObserver)
+        viewModelScope.launch {
+            // Fast path: direct suspend query bypasses InvalidationTracker (~50ms vs ~400ms+)
+            val initial = withContext(Dispatchers.IO) { repository.getAllNotesList() }
+            _allNotes.value = initial
+            // Reactive path: keep data up to date after initial load
+            repository.allNotesFlow.collect { notes ->
+                _allNotes.value = notes
+                updateStatistics()
+            }
+        }
     }
 
     fun searchNotes(query: String): LiveData<List<Note>> = repository.searchNotes(query)

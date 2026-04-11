@@ -2,6 +2,7 @@ package com.royals.voicenotes
 
 import androidx.lifecycle.LiveData
 import androidx.room.Dao
+import kotlinx.coroutines.flow.Flow
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -14,6 +15,13 @@ import androidx.sqlite.db.SupportSQLiteQuery
 interface NoteDao {
     @Query("SELECT * FROM notes WHERE isArchived = 0 ORDER BY isPinned DESC, id DESC")
     fun getAllNotes(): LiveData<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE isArchived = 0 ORDER BY isPinned DESC, id DESC")
+    fun getAllNotesFlow(): Flow<List<Note>>
+
+    // Direct suspend query — no InvalidationTracker overhead, used for fast initial load
+    @Query("SELECT * FROM notes WHERE isArchived = 0 ORDER BY isPinned DESC, id DESC")
+    suspend fun getAllNotesList(): List<Note>
 
     // LIKE-based fallback for very short queries (< 2 chars) where FTS won't help
     @Query("SELECT * FROM notes WHERE isArchived = 0 AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%') ORDER BY isPinned DESC, id DESC")

@@ -3,9 +3,11 @@ package com.royals.voicenotes
 import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.sqlite.db.SimpleSQLiteQuery
+import kotlinx.coroutines.flow.Flow
 
 class NoteRepository(private val noteDao: NoteDao) {
     val allNotes: LiveData<List<Note>> = noteDao.getAllNotes()
+    val allNotesFlow: Flow<List<Note>> = noteDao.getAllNotesFlow()
 
     fun searchNotes(query: String): LiveData<List<Note>> {
         val trimmed = query.trim()
@@ -45,6 +47,8 @@ class NoteRepository(private val noteDao: NoteDao) {
     suspend fun getNotesCount(): Int = noteDao.getNotesCount()
 
     suspend fun getTotalWordCount(): Int = noteDao.getTotalWordCount() ?: 0
+
+    suspend fun getAllNotesList(): List<Note> = noteDao.getAllNotesList()
 
     suspend fun getNoteById(noteId: Int): Note? = noteDao.getNoteById(noteId)
 

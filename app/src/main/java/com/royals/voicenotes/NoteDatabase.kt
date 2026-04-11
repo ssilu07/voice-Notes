@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Note::class], version = 6, exportSchema = false)
+@Database(entities = [Note::class], version = 8, exportSchema = false)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
 
@@ -48,88 +48,71 @@ abstract class NoteDatabase : RoomDatabase() {
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 Log.d(TAG, "Migration 5->6: Fixing FTS triggers")
-                fixFtsTriggers(database)
+                createFtsTables(database)
+            }
+        }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d(TAG, "Migration 6->7: Rebuilding FTS")
+                createFtsTables(database)
+            }
+        }
+
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d(TAG, "Migration 7->8: Switch to standalone FTS (no content table)")
+                createFtsTables(database)
             }
         }
 
         /**
-         * Fix FTS triggers - only fire on title/content changes, not on pin/archive/reminder updates.
-         * Also rebuild FTS index to fix any out-of-sync data.
-         */
-        private fun fixFtsTriggers(database: SupportSQLiteDatabase) {
-            // Drop old broken triggers
-            database.execSQL("DROP TRIGGER IF EXISTS notes_fts_au")
-            database.execSQL("DROP TRIGGER IF EXISTS notes_fts_ai")
-            database.execSQL("DROP TRIGGER IF EXISTS notes_fts_ad")
-
-            // Drop and recreate FTS table to fix any corruption
-            database.execSQL("DROP TABLE IF EXISTS notes_fts")
-            database.execSQL(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts4(content=\"notes\", title, content)"
-            )
-
-            // Trigger: INSERT - only for new notes
-            database.execSQL("""
-                CREATE TRIGGER IF NOT EXISTS notes_fts_ai AFTER INSERT ON notes BEGIN
-                    INSERT INTO notes_fts(docid, title, content) VALUES (new.rowid, new.title, new.content);
-                END
-            """)
-
-            // Trigger: DELETE
-            database.execSQL("""
-                CREATE TRIGGER IF NOT EXISTS notes_fts_ad AFTER DELETE ON notes BEGIN
-                    INSERT INTO notes_fts(notes_fts, docid, title, content) VALUES('delete', old.rowid, old.title, old.content);
-                END
-            """)
-
-            // Trigger: UPDATE - ONLY when title or content changes (not pin/archive/reminder)
-            database.execSQL("""
-                CREATE TRIGGER IF NOT EXISTS notes_fts_au AFTER UPDATE OF title, content ON notes BEGIN
-                    INSERT INTO notes_fts(notes_fts, docid, title, content) VALUES('delete', old.rowid, old.title, old.content);
-                    INSERT INTO notes_fts(docid, title, content) VALUES (new.rowid, new.title, new.content);
-                END
-            """)
-
-            // Rebuild FTS index from current data
-            database.execSQL(
-                "INSERT INTO notes_fts(docid, title, content) SELECT rowid, title, content FROM notes"
-            )
-        }
-
-        /**
-         * Creates FTS4 virtual table and sync triggers for full-text search.
-         * Called for fresh installs via onCreate callback.
+         * Creates (or recreates) the FTS4 virtual table and sync triggers.
+         *
+         * Uses a STANDALONE FTS table (no content= option) so triggers can use a
+         * plain DELETE instead of the FTS 'delete' command, which requires reading
+         * back from the content table and fails on some Android/SQLite versions.
          */
         private fun createFtsTables(database: SupportSQLiteDatabase) {
-            Log.d(TAG, "Creating FTS tables and triggers")
+            Log.d(TAG, "createFtsTables: dropping and recreating FTS")
 
+            database.execSQL("DROP TRIGGER IF EXISTS notes_fts_ai")
+            database.execSQL("DROP TRIGGER IF EXISTS notes_fts_au")
+            database.execSQL("DROP TRIGGER IF EXISTS notes_fts_ad")
+            database.execSQL("DROP TABLE IF EXISTS notes_fts")
+
+            // Standalone FTS4 — stores its own copy of title/content.
+            // No content= option → no dependency on reading back from 'notes' on delete.
             database.execSQL(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts4(content=\"notes\", title, content)"
+                "CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts4(title, content)"
             )
 
+            // Seed from existing rows
+            database.execSQL(
+                "INSERT INTO notes_fts(rowid, title, content) SELECT rowid, title, content FROM notes"
+            )
+
+            // INSERT: add new note to FTS index
             database.execSQL("""
                 CREATE TRIGGER IF NOT EXISTS notes_fts_ai AFTER INSERT ON notes BEGIN
-                    INSERT INTO notes_fts(docid, title, content) VALUES (new.rowid, new.title, new.content);
+                    INSERT INTO notes_fts(rowid, title, content) VALUES (new.rowid, new.title, new.content);
                 END
             """)
 
+            // DELETE: remove note from FTS index by rowid — no content-table read needed
             database.execSQL("""
                 CREATE TRIGGER IF NOT EXISTS notes_fts_ad AFTER DELETE ON notes BEGIN
-                    INSERT INTO notes_fts(notes_fts, docid, title, content) VALUES('delete', old.rowid, old.title, old.content);
+                    DELETE FROM notes_fts WHERE rowid = old.rowid;
                 END
             """)
 
-            // Only trigger on title/content changes
+            // UPDATE: only fire when title or content actually changes
             database.execSQL("""
                 CREATE TRIGGER IF NOT EXISTS notes_fts_au AFTER UPDATE OF title, content ON notes BEGIN
-                    INSERT INTO notes_fts(notes_fts, docid, title, content) VALUES('delete', old.rowid, old.title, old.content);
-                    INSERT INTO notes_fts(docid, title, content) VALUES (new.rowid, new.title, new.content);
+                    DELETE FROM notes_fts WHERE rowid = old.rowid;
+                    INSERT INTO notes_fts(rowid, title, content) VALUES (new.rowid, new.title, new.content);
                 END
             """)
-
-            database.execSQL(
-                "INSERT INTO notes_fts(docid, title, content) SELECT rowid, title, content FROM notes"
-            )
         }
 
         fun getDatabase(context: Context): NoteDatabase {
@@ -139,7 +122,10 @@ abstract class NoteDatabase : RoomDatabase() {
                     NoteDatabase::class.java,
                     "note_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+                    )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

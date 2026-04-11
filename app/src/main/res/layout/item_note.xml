@@ -100,6 +100,16 @@
                 android:layout_weight="1" />
 
             <ImageButton
+                android:id="@+id/btnReminder"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_reminder"
+                android:contentDescription="Set reminder"
+                android:padding="5dp" />
+
+            <ImageButton
                 android:id="@+id/btnShare"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
