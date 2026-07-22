@@ -38,7 +38,7 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <!-- Home Tab - Left side -->
+            <!-- Home Tab -->
             <LinearLayout
                 android:id="@+id/tab_home"
                 android:layout_width="0dp"
@@ -68,13 +68,7 @@
                     android:layout_marginTop="2dp" />
             </LinearLayout>
 
-            <!-- Center spacer for FAB -->
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
-
-            <!-- Notes Tab - Right side -->
+            <!-- Notes Tab -->
             <LinearLayout
                 android:id="@+id/tab_notes"
                 android:layout_width="0dp"
@@ -98,6 +92,41 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Notes"
+                    android:textSize="11sp"
+                    android:textColor="@color/text_hint"
+                    android:layout_marginTop="2dp" />
+            </LinearLayout>
+
+            <!-- Center spacer for FAB cradle -->
+            <View
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+            <!-- Tasks Tab -->
+            <LinearLayout
+                android:id="@+id/tab_tasks"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/ic_tasks"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_task_list"
+                    app:tint="@color/text_hint" />
+
+                <TextView
+                    android:id="@+id/tv_tasks"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tasks"
                     android:textSize="11sp"
                     android:textColor="@color/text_hint"
                     android:layout_marginTop="2dp" />

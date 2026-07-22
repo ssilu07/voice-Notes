@@ -4,6 +4,8 @@ import android.content.Context
 import com.royals.voicenotes.NoteDao
 import com.royals.voicenotes.NoteDatabase
 import com.royals.voicenotes.NoteRepository
+import com.royals.voicenotes.TaskDao
+import com.royals.voicenotes.TaskRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,5 +33,17 @@ object DatabaseModule {
     @Singleton
     fun provideNoteRepository(noteDao: NoteDao): NoteRepository {
         return NoteRepository(noteDao)
+    }
+
+    @Provides
+    @Singleton
+    fun provideTaskDao(database: NoteDatabase): TaskDao {
+        return database.taskDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideTaskRepository(taskDao: TaskDao): TaskRepository {
+        return TaskRepository(taskDao)
     }
 }

@@ -53,4 +53,10 @@
             app:argType="integer"
             android:defaultValue="-1" />
     </fragment>
+
+    <fragment
+        android:id="@+id/nav_tasks"
+        android:name="com.royals.voicenotes.TasksFragment"
+        android:label="Tasks"
+        tools:layout="@layout/fragment_tasks" />
 </navigation>

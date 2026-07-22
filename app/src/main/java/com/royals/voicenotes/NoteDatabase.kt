@@ -8,9 +8,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Note::class], version = 8, exportSchema = false)
+@Database(entities = [Note::class, Task::class], version = 9, exportSchema = false)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
+    abstract fun taskDao(): TaskDao
 
     companion object {
         private const val TAG = "NoteDatabase"
@@ -63,6 +64,19 @@ abstract class NoteDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 Log.d(TAG, "Migration 7->8: Switch to standalone FTS (no content table)")
                 createFtsTables(database)
+            }
+        }
+
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d(TAG, "Migration 8->9: Create tasks table")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS tasks (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "title TEXT NOT NULL, " +
+                        "isCompleted INTEGER NOT NULL DEFAULT 0, " +
+                        "createdAt INTEGER NOT NULL DEFAULT 0)"
+                )
             }
         }
 
@@ -124,7 +138,8 @@ abstract class NoteDatabase : RoomDatabase() {
                 )
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
-                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {

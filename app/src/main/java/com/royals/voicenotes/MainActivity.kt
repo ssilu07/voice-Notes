@@ -1,25 +1,33 @@
 package com.royals.voicenotes
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
+import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
+import com.google.android.material.snackbar.Snackbar
 import com.royals.voicenotes.databinding.ActivityMainBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -30,8 +38,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var navController: NavController
 
-    // ViewModel ko yahan initialize karein
     private val noteViewModel: NoteViewModel by viewModels()
+    private val taskViewModel: TaskViewModel by viewModels()
+
+    // Voice command state
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var voiceCommandDialog: AlertDialog? = null
+    private var tvVcStatus: TextView? = null
+    private var tvVcHeard: TextView? = null
+    private var ivMicIcon: ImageView? = null
+    private var micPulseAnimator: ObjectAnimator? = null
+    private var currentVoiceLanguage = "en-US"
+
+    private val voiceCommandPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) startVoiceCommandListening()
+        else Toast.makeText(this, "Microphone permission required for voice commands", Toast.LENGTH_SHORT).show()
+    }
 
     private var isAuthenticated = false
 
@@ -105,58 +129,73 @@ class MainActivity : AppCompatActivity() {
             .findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         navController = navHostFragment.navController
 
-        // Custom tab click listeners
         binding.tabHome.setOnClickListener {
             if (navController.currentDestination?.id != R.id.nav_home) {
                 navController.popBackStack(R.id.nav_home, false)
             }
-            updateTabSelection(isHomeSelected = true)
+            updateTabSelection(Tab.HOME)
         }
 
         binding.tabNotes.setOnClickListener {
             if (navController.currentDestination?.id != R.id.nav_saved_notes) {
                 navController.navigate(R.id.nav_saved_notes)
             }
-            updateTabSelection(isHomeSelected = false)
+            updateTabSelection(Tab.NOTES)
         }
 
-        // NavController ke destination changes ko listen karein
+        binding.tabTasks.setOnClickListener {
+            if (navController.currentDestination?.id != R.id.nav_tasks) {
+                navController.navigate(R.id.nav_tasks)
+            }
+            updateTabSelection(Tab.TASKS)
+        }
+
         navController.addOnDestinationChangedListener { _, destination, _ ->
             when (destination.id) {
-                R.id.nav_home -> updateTabSelection(isHomeSelected = true)
-                R.id.nav_saved_notes -> updateTabSelection(isHomeSelected = false)
+                R.id.nav_home -> updateTabSelection(Tab.HOME)
+                R.id.nav_saved_notes -> updateTabSelection(Tab.NOTES)
+                R.id.nav_tasks -> updateTabSelection(Tab.TASKS)
             }
         }
 
         binding.fab.setOnClickListener {
-            navController.navigate(R.id.nav_record)
+            if (navController.currentDestination?.id == R.id.nav_tasks) {
+                taskViewModel.requestVoiceTask()
+            } else {
+                navController.navigate(R.id.nav_record)
+            }
         }
 
-        // Set initial state
-        updateTabSelection(isHomeSelected = true)
+        updateTabSelection(Tab.HOME)
     }
 
-    private fun updateTabSelection(isHomeSelected: Boolean) {
+    private enum class Tab { HOME, NOTES, TASKS }
+
+    private fun updateTabSelection(active: Tab) {
         val activeColor = ContextCompat.getColor(this, R.color.primary_500)
         val inactiveColor = ContextCompat.getColor(this, R.color.text_hint)
 
-        // Home tab
-        binding.icHome.setColorFilter(if (isHomeSelected) activeColor else inactiveColor)
-        binding.tvHome.setTextColor(if (isHomeSelected) activeColor else inactiveColor)
-        binding.tvHome.setTypeface(null, if (isHomeSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        fun applyTab(icon: android.widget.ImageView, label: android.widget.TextView, selected: Boolean) {
+            icon.setColorFilter(if (selected) activeColor else inactiveColor)
+            label.setTextColor(if (selected) activeColor else inactiveColor)
+            label.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
 
-        // Notes tab
-        binding.icNotes.setColorFilter(if (!isHomeSelected) activeColor else inactiveColor)
-        binding.tvNotes.setTextColor(if (!isHomeSelected) activeColor else inactiveColor)
-        binding.tvNotes.setTypeface(null, if (!isHomeSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        applyTab(binding.icHome, binding.tvHome, active == Tab.HOME)
+        applyTab(binding.icNotes, binding.tvNotes, active == Tab.NOTES)
+        applyTab(binding.icTasks, binding.tvTasks, active == Tab.TASKS)
     }
 
     private fun observeViewModel() {
-        // Jab 'Edit' click ho, Home tab par switch karein
         noteViewModel.navigateToHome.observe(this) { event ->
             event.getContentIfNotHandled()?.let {
                 navController.popBackStack(R.id.nav_home, false)
-                updateTabSelection(isHomeSelected = true)
+                updateTabSelection(Tab.HOME)
+            }
+        }
+        noteViewModel.languageChanged.observe(this) { event ->
+            event.getContentIfNotHandled()?.let { lang ->
+                currentVoiceLanguage = lang
             }
         }
     }
@@ -180,6 +219,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
+            R.id.action_voice_command -> {
+                checkVoicePermissionAndListen()
+                true
+            }
             R.id.action_delete_all -> {
                 showDeleteAllConfirmation()
                 true
@@ -269,6 +312,160 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(getString(R.string.action_ok), null)
             .show()
     }
+
+    // --- Voice Command System ---
+
+    private fun checkVoicePermissionAndListen() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED) {
+            startVoiceCommandListening()
+        } else {
+            voiceCommandPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startVoiceCommandListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Speech recognition not available on this device", Toast.LENGTH_SHORT).show()
+            return
+        }
+        showVoiceCommandDialog()
+        setupVoiceSpeechRecognizer()
+    }
+
+    private fun showVoiceCommandDialog() {
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_voice_command, null)
+        tvVcStatus = dialogView.findViewById(R.id.tv_vc_status)
+        tvVcHeard = dialogView.findViewById(R.id.tv_vc_heard)
+        ivMicIcon = dialogView.findViewById(R.id.iv_mic_icon)
+
+        voiceCommandDialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .setNegativeButton("Cancel") { _, _ -> stopVoiceCommand() }
+            .setCancelable(true)
+            .create()
+
+        voiceCommandDialog?.setOnDismissListener { stopVoiceCommand() }
+        voiceCommandDialog?.show()
+
+        startMicPulse()
+    }
+
+    private fun startMicPulse() {
+        micPulseAnimator = ObjectAnimator.ofFloat(ivMicIcon, View.ALPHA, 1f, 0.3f).apply {
+            duration = 700
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            start()
+        }
+    }
+
+    private fun stopMicPulse() {
+        micPulseAnimator?.cancel()
+        ivMicIcon?.alpha = 1f
+    }
+
+    private fun setupVoiceSpeechRecognizer() {
+        speechRecognizer?.destroy()
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        val intent = SpeechHelper.createSpeechRecognizerIntent(currentVoiceLanguage)
+
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                tvVcStatus?.text = "Listening..."
+                tvVcHeard?.text = ""
+            }
+            override fun onBeginningOfSpeech() {
+                tvVcStatus?.text = "I'm listening..."
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                tvVcHeard?.text = "\"$partial\""
+            }
+            override fun onResults(results: Bundle?) {
+                val heard = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                tvVcHeard?.text = "\"$heard\""
+                tvVcStatus?.text = "Got it!"
+                stopMicPulse()
+                voiceCommandDialog?.dismiss()
+                executeVoiceCommand(heard)
+            }
+            override fun onError(error: Int) {
+                stopMicPulse()
+                val msg = SpeechHelper.getErrorMessage(error)
+                tvVcStatus?.text = "Couldn't hear you. Try again."
+                tvVcHeard?.text = msg
+            }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { tvVcStatus?.text = "Processing..."; stopMicPulse() }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+
+        speechRecognizer?.startListening(intent)
+    }
+
+    private fun executeVoiceCommand(heard: String) {
+        when (val cmd = VoiceCommandProcessor.parse(heard)) {
+            is VoiceCommandProcessor.Command.GoHome -> {
+                navController.popBackStack(R.id.nav_home, false)
+                updateTabSelection(Tab.HOME)
+                showCommandFeedback("Going to Home")
+            }
+            is VoiceCommandProcessor.Command.GoNotes -> {
+                navController.navigate(R.id.nav_saved_notes)
+                updateTabSelection(Tab.NOTES)
+                showCommandFeedback("Opening Notes")
+            }
+            is VoiceCommandProcessor.Command.GoTasks -> {
+                navController.navigate(R.id.nav_tasks)
+                updateTabSelection(Tab.TASKS)
+                showCommandFeedback("Opening Tasks")
+            }
+            is VoiceCommandProcessor.Command.NewVoiceNote -> {
+                navController.navigate(R.id.nav_record)
+                showCommandFeedback("Starting new note")
+            }
+            is VoiceCommandProcessor.Command.NewAudioNote -> {
+                navController.navigate(R.id.nav_audio_record)
+                showCommandFeedback("Starting audio recording")
+            }
+            is VoiceCommandProcessor.Command.GoBack -> {
+                navController.popBackStack()
+                showCommandFeedback("Going back")
+            }
+            is VoiceCommandProcessor.Command.AddTask -> {
+                val task = Task(title = cmd.text.replaceFirstChar { it.uppercase() })
+                taskViewModel.insert(task)
+                navController.navigate(R.id.nav_tasks)
+                updateTabSelection(Tab.TASKS)
+                showCommandFeedback("Task added: \"${cmd.text}\"")
+            }
+            is VoiceCommandProcessor.Command.Unknown -> {
+                showCommandFeedback("Sorry, I didn't understand: \"${cmd.heard}\"")
+            }
+        }
+    }
+
+    private fun showCommandFeedback(message: String) {
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun stopVoiceCommand() {
+        stopMicPulse()
+        speechRecognizer?.stopListening()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        stopVoiceCommand()
+    }
+
+    // ---
 
     private fun showDeleteAllConfirmation() {
         androidx.appcompat.app.AlertDialog.Builder(this)
@@ -385,14 +582,13 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_DARK_MODE = "dark_mode_enabled"
     }
 
-    // Handle back button press
     override fun onBackPressed() {
-        // If we're at home or saved notes, exit the app
-        if (navController.currentDestination?.id == R.id.nav_home ||
-            navController.currentDestination?.id == R.id.nav_saved_notes) {
+        val currentId = navController.currentDestination?.id
+        if (currentId == R.id.nav_home ||
+            currentId == R.id.nav_saved_notes ||
+            currentId == R.id.nav_tasks) {
             super.onBackPressed()
         } else {
-            // Otherwise, navigate back to home
             navController.popBackStack(R.id.nav_home, false)
         }
     }
