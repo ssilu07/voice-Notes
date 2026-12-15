@@ -11,14 +11,14 @@ plugins {
 
 android {
     namespace = "com.royals.voicenotes"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.royals.voicenotes"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 7
-        versionName = "1.6"
+        targetSdk = 36
+        versionCode = 8
+        versionName = "1.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
