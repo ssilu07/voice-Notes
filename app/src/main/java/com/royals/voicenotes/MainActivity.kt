@@ -24,13 +24,17 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import com.google.android.material.snackbar.Snackbar
 import com.royals.voicenotes.databinding.ActivityMainBinding
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -48,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var tvVcHeard: TextView? = null
     private var ivMicIcon: ImageView? = null
     private var micPulseAnimator: ObjectAnimator? = null
-    private var currentVoiceLanguage = "en-US"
+    private var currentVoiceLanguage = Constants.DEFAULT_VOICE_LANGUAGE
 
     private val voiceCommandPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -58,6 +62,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var isAuthenticated = false
+    private var isAuthenticating = false
+    private var suppressNextLock = false
+    private var pendingDeepLinkNoteId: Int = -1
 
     private val restoreFilePicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -72,8 +79,16 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply saved dark mode preference before setContentView
         applySavedTheme()
+        currentVoiceLanguage = getSharedPreferences(Constants.PREFS_NAME, MODE_PRIVATE)
+            .getString(Constants.KEY_VOICE_LANGUAGE, Constants.DEFAULT_VOICE_LANGUAGE)
+            ?: Constants.DEFAULT_VOICE_LANGUAGE
 
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let { state ->
+            isAuthenticated = state.getBoolean(KEY_IS_AUTHENTICATED, false)
+            currentVoiceLanguage = state.getString(KEY_VOICE_LANGUAGE, "en-US")
+            pendingDeepLinkNoteId = state.getInt(KEY_PENDING_DEEP_LINK_NOTE_ID, -1)
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -81,6 +96,10 @@ class MainActivity : AppCompatActivity() {
         observeViewModel()
         setupNavigation()
         requestNotificationPermissionIfNeeded()
+        if (savedInstanceState == null) {
+            handleQuickRecordIntent(intent)
+            handleDeepLinkIntent(intent)
+        }
 
         // Show biometric prompt if enabled
         if (BiometricHelper.isBiometricEnabled(this) && !isAuthenticated) {
@@ -88,19 +107,106 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_IS_AUTHENTICATED, isAuthenticated)
+        outState.putString(KEY_VOICE_LANGUAGE, currentVoiceLanguage)
+        outState.putInt(KEY_PENDING_DEEP_LINK_NOTE_ID, pendingDeepLinkNoteId)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleQuickRecordIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val noteId = intent?.getIntExtra("noteId", -1) ?: -1
+        if (noteId == -1) return
+        intent?.removeExtra("noteId")
+
+        if (BiometricHelper.isBiometricEnabled(this) && !isAuthenticated) {
+            pendingDeepLinkNoteId = noteId
+        } else {
+            openNoteById(noteId)
+        }
+    }
+
+    private fun openNoteById(noteId: Int) {
+        lifecycleScope.launch {
+            val note = noteViewModel.getNoteById(noteId) ?: return@launch
+            when {
+                note.isTextNote() -> {
+                    binding.root.post {
+                        if (::navController.isInitialized) {
+                            navController.navigate(R.id.nav_view_note, bundleOf("noteId" to note.id))
+                        }
+                    }
+                }
+                note.isAudioNote() -> {
+                    AudioPlayerDialog(
+                        context = this@MainActivity,
+                        note = note,
+                        onDeleteClick = {
+                            noteViewModel.delete(note)
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.audio_recording_deleted),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onCreateTextNote = { textNote ->
+                            noteViewModel.insert(textNote)
+                        }
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun handleQuickRecordIntent(intent: Intent?) {
+        if (intent?.action == ACTION_QUICK_RECORD) {
+            binding.root.post {
+                if (::navController.isInitialized && navController.currentDestination?.id != R.id.nav_audio_record) {
+                    navController.navigate(R.id.nav_audio_record)
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !suppressNextLock) {
+            isAuthenticated = false
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        suppressNextLock = false
         // Re-authenticate when app returns from background (if enabled)
-        if (BiometricHelper.isBiometricEnabled(this) && !isAuthenticated) {
+        if (BiometricHelper.isBiometricEnabled(this) && !isAuthenticated && !isAuthenticating) {
             showBiometricAuth()
         }
     }
 
     private fun showBiometricAuth() {
+        if (isAuthenticating) return
+        isAuthenticating = true
         BiometricHelper.authenticate(
             activity = this,
-            onSuccess = { isAuthenticated = true },
+            onSuccess = {
+                isAuthenticating = false
+                isAuthenticated = true
+                if (pendingDeepLinkNoteId != -1) {
+                    val noteId = pendingDeepLinkNoteId
+                    pendingDeepLinkNoteId = -1
+                    openNoteById(noteId)
+                }
+            },
             onError = { errorMsg ->
+                isAuthenticating = false
                 if (errorMsg.isNotEmpty()) {
                     Toast.makeText(this, getString(R.string.biometric_auth_failed, errorMsg), Toast.LENGTH_SHORT).show()
                 }
@@ -120,8 +226,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupActionBar() {
+        setSupportActionBar(binding.toolbar)
         supportActionBar?.title = "Voice Notes"
-        supportActionBar?.elevation = 4f
+        binding.toolbar.overflowIcon?.let { icon ->
+            DrawableCompat.setTint(icon.mutate(), ContextCompat.getColor(this, R.color.text_primary))
+        }
+    }
+
+    override fun onSupportNavigateUp(): Boolean {
+        return navController.navigateUp() || super.onSupportNavigateUp()
     }
 
     private fun setupNavigation() {
@@ -151,11 +264,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         navController.addOnDestinationChangedListener { _, destination, _ ->
-            when (destination.id) {
-                R.id.nav_home -> updateTabSelection(Tab.HOME)
-                R.id.nav_saved_notes -> updateTabSelection(Tab.NOTES)
-                R.id.nav_tasks -> updateTabSelection(Tab.TASKS)
-            }
+            syncTabWithDestination(destination.id)
+            updateChromeForDestination(destination.id)
         }
 
         binding.fab.setOnClickListener {
@@ -166,13 +276,56 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        updateTabSelection(Tab.HOME)
+        syncTabWithDestination(navController.currentDestination?.id)
+        updateChromeForDestination(navController.currentDestination?.id)
+    }
+
+    private fun updateChromeForDestination(destinationId: Int?) {
+        val title = when (destinationId) {
+            R.id.nav_home, null -> "Voice Notes"
+            R.id.nav_saved_notes -> "My Notes"
+            R.id.nav_tasks -> "Tasks"
+            R.id.nav_record -> "Voice to Text"
+            R.id.nav_audio_record -> "Audio Recording"
+            R.id.nav_view_note -> "View Note"
+            else -> "Voice Notes"
+        }
+        supportActionBar?.title = title
+
+        val isTopLevel = destinationId == R.id.nav_home ||
+            destinationId == R.id.nav_saved_notes ||
+            destinationId == R.id.nav_tasks ||
+            destinationId == null
+
+        // Show up arrow only on secondary screens without their own back button (nav_record)
+        supportActionBar?.setDisplayHomeAsUpEnabled(destinationId == R.id.nav_record)
+
+        // Hide bottom bar and FAB on secondary screens so they get full height
+        binding.bottomNavContainer.visibility = if (isTopLevel) View.VISIBLE else View.GONE
+        if (isTopLevel) binding.fab.show() else binding.fab.hide()
+
+        val params = binding.navHostFragment.layoutParams as? androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams
+        if (params != null) {
+            val bottomPx = if (isTopLevel) (64 * resources.displayMetrics.density).toInt() else 0
+            if (params.bottomMargin != bottomPx) {
+                params.bottomMargin = bottomPx
+                binding.navHostFragment.layoutParams = params
+            }
+        }
+    }
+
+    private fun syncTabWithDestination(destinationId: Int?) {
+        when (destinationId) {
+            R.id.nav_saved_notes -> updateTabSelection(Tab.NOTES)
+            R.id.nav_tasks -> updateTabSelection(Tab.TASKS)
+            R.id.nav_home, null -> updateTabSelection(Tab.HOME)
+        }
     }
 
     private enum class Tab { HOME, NOTES, TASKS }
 
     private fun updateTabSelection(active: Tab) {
-        val activeColor = ContextCompat.getColor(this, R.color.primary_500)
+        val activeColor = ContextCompat.getColor(this, R.color.primary_accent)
         val inactiveColor = ContextCompat.getColor(this, R.color.text_hint)
 
         fun applyTab(icon: android.widget.ImageView, label: android.widget.TextView, selected: Boolean) {
@@ -204,6 +357,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main_menu, menu)
+        // Ensure crisp tint on Voice Command mic icon in both Light and Dark mode
+        menu.findItem(R.id.action_voice_command)?.icon?.let { icon ->
+            DrawableCompat.setTint(icon.mutate(), ContextCompat.getColor(this, R.color.primary_accent))
+        }
         // Set biometric toggle state
         val biometricItem = menu.findItem(R.id.action_biometric_lock)
         biometricItem?.isChecked = BiometricHelper.isBiometricEnabled(this)
@@ -293,14 +450,22 @@ class MainActivity : AppCompatActivity() {
             "Japanese" to "ja-JP"
         )
         val languageNames = languages.map { it.first }.toTypedArray()
+        val checkedIndex = languages.indexOfFirst { it.second == currentVoiceLanguage }.coerceAtLeast(0)
 
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.select_language_title))
-            .setItems(languageNames) { _, which ->
+            .setSingleChoiceItems(languageNames, checkedIndex) { dialog, which ->
                 val selectedLanguage = languages[which].second
+                currentVoiceLanguage = selectedLanguage
+                getSharedPreferences(Constants.PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(Constants.KEY_VOICE_LANGUAGE, selectedLanguage)
+                    .apply()
                 noteViewModel.onLanguageSelected(selectedLanguage)
                 Toast.makeText(this, getString(R.string.language_set_to, languageNames[which]), Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
             }
+            .setNegativeButton(getString(R.string.action_cancel), null)
             .show()
     }
 
@@ -455,14 +620,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopVoiceCommand() {
         stopMicPulse()
+        micPulseAnimator = null
+        tvVcStatus = null
+        tvVcHeard = null
+        ivMicIcon = null
         speechRecognizer?.stopListening()
         speechRecognizer?.destroy()
         speechRecognizer = null
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        voiceCommandDialog?.setOnDismissListener(null)
+        voiceCommandDialog?.dismiss()
+        voiceCommandDialog = null
         stopVoiceCommand()
+        super.onDestroy()
     }
 
     // ---
@@ -485,49 +657,82 @@ class MainActivity : AppCompatActivity() {
     // --- Backup & Restore ---
 
     private fun backupNotes() {
-        val notes = noteViewModel.allNotes.value
-        if (notes.isNullOrEmpty()) {
-            Toast.makeText(this, getString(R.string.no_notes_to_export), Toast.LENGTH_SHORT).show()
-            return
-        }
-        val success = BackupHelper.exportBackup(this, notes)
-        if (success) {
-            Toast.makeText(this, getString(R.string.backup_success), Toast.LENGTH_LONG).show()
-        } else {
-            Toast.makeText(this, getString(R.string.backup_failed), Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val notes = noteViewModel.getAllNotesIncludingArchived()
+            val tasks = taskViewModel.getAllTasksList()
+            if (notes.isEmpty() && tasks.isEmpty()) {
+                Toast.makeText(this@MainActivity, getString(R.string.no_notes_to_export), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val success = withContext(Dispatchers.IO) {
+                BackupHelper.exportBackup(this@MainActivity, notes, tasks)
+            }
+            if (success) {
+                Toast.makeText(this@MainActivity, getString(R.string.backup_success), Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this@MainActivity, getString(R.string.backup_failed), Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     private fun restoreNotes() {
-        restoreFilePicker.launch("application/json")
+        suppressNextLock = true
+        restoreFilePicker.launch("*/*")
     }
 
     private fun handleRestoreFile(uri: Uri) {
-        val inputStream = contentResolver.openInputStream(uri)
-        if (inputStream == null) {
-            Toast.makeText(this, getString(R.string.restore_failed), Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val notes = BackupHelper.parseBackup(inputStream)
-        inputStream.close()
-
-        if (notes == null) {
-            Toast.makeText(this, getString(R.string.restore_failed), Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.restore_confirm_title))
-            .setMessage(getString(R.string.restore_confirm_message))
-            .setPositiveButton(getString(R.string.action_restore)) { _, _ ->
-                lifecycleScope.launch {
-                    notes.forEach { note -> noteViewModel.insert(note) }
-                    Toast.makeText(this@MainActivity, getString(R.string.restore_success, notes.size), Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val backupData = withContext(Dispatchers.IO) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { inputStream ->
+                        BackupHelper.restoreBackup(this@MainActivity, inputStream)
+                    }
+                } catch (_: Exception) {
+                    null
                 }
             }
-            .setNegativeButton(getString(R.string.action_cancel), null)
-            .show()
+
+            if (backupData == null) {
+                Toast.makeText(this@MainActivity, getString(R.string.restore_failed), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle(getString(R.string.restore_confirm_title))
+                .setMessage(
+                    getString(
+                        R.string.restore_confirm_message_full,
+                        backupData.notes.size,
+                        backupData.tasks.size
+                    )
+                )
+                .setPositiveButton(getString(R.string.action_restore)) { _, _ ->
+                    lifecycleScope.launch {
+                        val now = System.currentTimeMillis()
+                        backupData.notes.forEach { note ->
+                            val insertedId = noteViewModel.insertAndReturnId(note)
+                            val reminderTime = note.reminderTime
+                            if (reminderTime != null && reminderTime > now) {
+                                ReminderHelper.scheduleReminder(
+                                    this@MainActivity,
+                                    note.copy(id = insertedId.toInt()),
+                                    reminderTime
+                                )
+                            }
+                        }
+                        backupData.tasks.forEach { task ->
+                            taskViewModel.insertDirect(task)
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.restore_success_full, backupData.notes.size, backupData.tasks.size),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                .setNegativeButton(getString(R.string.action_cancel), null)
+                .show()
+        }
     }
 
     // --- Permission Dialogs (HomeFragment se call ho sakte hain) ---
@@ -579,7 +784,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val ACTION_QUICK_RECORD = "com.royals.voicenotes.ACTION_QUICK_RECORD"
         private const val KEY_DARK_MODE = "dark_mode_enabled"
+        private const val KEY_IS_AUTHENTICATED = "key_is_authenticated"
+        private const val KEY_VOICE_LANGUAGE = "key_voice_language"
+        private const val KEY_PENDING_DEEP_LINK_NOTE_ID = "key_pending_deep_link_note_id"
     }
 
     override fun onBackPressed() {

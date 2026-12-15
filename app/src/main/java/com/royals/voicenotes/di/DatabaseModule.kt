@@ -31,8 +31,11 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideNoteRepository(noteDao: NoteDao): NoteRepository {
-        return NoteRepository(noteDao)
+    fun provideNoteRepository(
+        noteDao: NoteDao,
+        @ApplicationContext context: Context
+    ): NoteRepository {
+        return NoteRepository(noteDao, context)
     }
 
     @Provides

@@ -3,9 +3,11 @@ package com.royals.voicenotes
 import android.app.Dialog
 import android.content.Context
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Window
 import android.widget.SeekBar
 import com.royals.voicenotes.databinding.DialogAudioPlayerBinding
@@ -15,13 +17,16 @@ import java.io.IOException
 class AudioPlayerDialog(
     context: Context,
     private val note: Note,
-    private val onDeleteClick: () -> Unit
+    private val onDeleteClick: () -> Unit,
+    private val onCreateTextNote: ((Note) -> Unit)? = null
 ) : Dialog(context) {
 
     private lateinit var binding: DialogAudioPlayerBinding
     private var mediaPlayer: MediaPlayer? = null
     private var isPlaying = false
     private val handler = Handler(Looper.getMainLooper())
+    private val speeds = listOf(1.0f, 1.25f, 1.5f, 2.0f)
+    private var currentSpeedIndex = 0
 
     private val updateSeekBarRunnable = object : Runnable {
         override fun run() {
@@ -125,6 +130,12 @@ class AudioPlayerDialog(
             }
         }
 
+        binding.btnPlaybackSpeed.setOnClickListener {
+            currentSpeedIndex = (currentSpeedIndex + 1) % speeds.size
+            val speed = speeds[currentSpeedIndex]
+            applyPlaybackSpeed(speed)
+        }
+
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -150,6 +161,41 @@ class AudioPlayerDialog(
 
         binding.btnShare.setOnClickListener {
             FileHelper.shareNote(context, note)
+        }
+
+        if (onCreateTextNote != null) {
+            binding.btnTranscribe.visibility = android.view.View.VISIBLE
+            binding.btnTranscribe.setOnClickListener {
+                if (isPlaying) pausePlayback()
+                AudioTranscribeHelper.showTranscribeDialog(
+                    context = context,
+                    audioFilePath = note.audioFilePath,
+                    sourceTitle = note.title,
+                    category = note.category,
+                    onTextNoteCreated = { textNote ->
+                        onCreateTextNote.invoke(textNote)
+                    }
+                )
+            }
+        } else {
+            binding.btnTranscribe.visibility = android.view.View.GONE
+        }
+    }
+
+    private fun applyPlaybackSpeed(speed: Float) {
+        binding.btnPlaybackSpeed.text = "${speed}x"
+        mediaPlayer?.let { player ->
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val wasPlaying = player.isPlaying
+                    player.playbackParams = player.playbackParams.setSpeed(speed)
+                    if (!wasPlaying) {
+                        player.pause()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AudioPlayerDialog", "Error setting playback speed", e)
+            }
         }
     }
 

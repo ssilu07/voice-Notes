@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Override semantic colors for dark theme -->
-    <color name="text_primary">#F1F5F9</color>
+    <!-- Override semantic colors for crisp high-contrast dark theme -->
+    <color name="text_primary">#F8FAFC</color>
     <color name="text_secondary">#94A3B8</color>
     <color name="text_hint">#64748B</color>
+    <color name="primary_accent">#818CF8</color>
 
-    <color name="background">#0F0D23</color>
-    <color name="surface">#1A1833</color>
-    <color name="divider_color">#2D2B4E</color>
+    <color name="background">#0B0F19</color>
+    <color name="surface">#151B2B</color>
+    <color name="divider_color">#252F47</color>
 
     <!-- Material Design System Colors for dark -->
     <color name="colorBackground">@color/background</color>
@@ -15,22 +16,25 @@
     <color name="colorOnBackground">@color/text_primary</color>
     <color name="colorOnSurface">@color/text_primary</color>
 
-    <!-- Card feature colors (dark variants) -->
+    <!-- Card feature colors (dark variants, >= 4.5:1 contrast) -->
     <color name="card_green_bg">#0D2818</color>
     <color name="card_green_text">#6EE7B7</color>
-    <color name="card_blue_bg">#1E1B4B</color>
+    <color name="card_blue_bg">#1E2642</color>
     <color name="card_blue_text">#A5B4FC</color>
-    <color name="card_purple_bg">#2E1065</color>
+    <color name="card_purple_bg">#271745</color>
     <color name="card_purple_text">#D8B4FE</color>
-    <color name="card_orange_bg">#451A03</color>
+    <color name="card_orange_bg">#33200B</color>
     <color name="card_orange_text">#FCD34D</color>
+    <color name="card_red_bg">#33151B</color>
+    <color name="card_red_text">#FCA5A5</color>
+    <color name="badge_blue_stroke">#313F66</color>
 
     <!-- Stats card -->
-    <color name="stats_divider">#2D2B4E</color>
+    <color name="stats_divider">#252F47</color>
     <color name="stats_label">#94A3B8</color>
 
     <!-- Dialog surface -->
-    <color name="dialog_surface">#1A1833</color>
+    <color name="dialog_surface">#151B2B</color>
 
     <!-- Seekbar/progress -->
     <color name="seekbar_color">@color/primary_400</color>
@@ -39,8 +43,8 @@
     <color name="semi_transparent">#80FFFFFF</color>
 
     <!-- Bottom nav -->
-    <color name="bottom_nav_bg">#1A1833</color>
-    <color name="bottom_nav_indicator">#1E1B4B</color>
+    <color name="bottom_nav_bg">#121826</color>
+    <color name="bottom_nav_indicator">#1E293B</color>
 
     <!-- Greeting card -->
     <color name="greeting_bg_start">#4338CA</color>

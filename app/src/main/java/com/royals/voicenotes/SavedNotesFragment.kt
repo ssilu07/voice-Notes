@@ -39,6 +39,7 @@ class SavedNotesFragment : Fragment() {
 
     private var currentSearchLiveData: LiveData<List<Note>>? = null
     private var selectedCategory: String? = null // null means "All"
+    private var isShowingArchived: Boolean = false
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -70,7 +71,9 @@ class SavedNotesFragment : Fragment() {
 
     private fun setupCategoryChips() {
         binding.chipGroupCategories.setOnCheckedStateChangeListener { _, checkedIds ->
+            isShowingArchived = checkedIds.contains(R.id.chipArchived)
             selectedCategory = when {
+                isShowingArchived -> null
                 checkedIds.contains(R.id.chipGeneral) -> Note.CATEGORY_GENERAL
                 checkedIds.contains(R.id.chipWork) -> Note.CATEGORY_WORK
                 checkedIds.contains(R.id.chipPersonal) -> Note.CATEGORY_PERSONAL
@@ -93,10 +96,10 @@ class SavedNotesFragment : Fragment() {
     private fun performCategoryFilter() {
         currentSearchLiveData?.removeObservers(viewLifecycleOwner)
 
-        currentSearchLiveData = if (selectedCategory != null) {
-            noteViewModel.getNotesByCategory(selectedCategory!!)
-        } else {
-            noteViewModel.allNotes
+        currentSearchLiveData = when {
+            isShowingArchived -> noteViewModel.archivedNotes
+            selectedCategory != null -> noteViewModel.getNotesByCategory(selectedCategory!!)
+            else -> noteViewModel.allNotes
         }
 
         currentSearchLiveData?.observe(viewLifecycleOwner) { notes ->
@@ -129,6 +132,20 @@ class SavedNotesFragment : Fragment() {
             return
         }
 
+        if (isShowingArchived) {
+            currentSearchLiveData = noteViewModel.archivedNotes
+            currentSearchLiveData?.observe(viewLifecycleOwner) { notes ->
+                val filtered = notes.filter { note ->
+                    note.title.contains(query, ignoreCase = true) ||
+                        RichTextHelper.stripHtml(note.content).contains(query, ignoreCase = true)
+                }
+                notesAdapter.submitList(filtered)
+                updateEmptyState(filtered.isEmpty())
+                binding.btnExportAll.visibility = if (filtered.isNotEmpty()) View.VISIBLE else View.GONE
+            }
+            return
+        }
+
         currentSearchLiveData = noteViewModel.searchNotes(query)
 
         currentSearchLiveData?.observe(viewLifecycleOwner) { notes ->
@@ -146,7 +163,7 @@ class SavedNotesFragment : Fragment() {
     private fun setupViewModelObservers() {
         noteViewModel.allNotes.observe(viewLifecycleOwner) { notes ->
             Log.d("SavedNotesFragment", "Notes list updated: ${notes.size} notes")
-            if (binding.etSearch.text.isNullOrBlank() && selectedCategory == null) {
+            if (binding.etSearch.text.isNullOrBlank() && selectedCategory == null && !isShowingArchived) {
                 notesAdapter.submitList(notes)
                 updateEmptyState(notes.isEmpty())
                 binding.btnExportAll.visibility = if (notes.isNotEmpty()) View.VISIBLE else View.GONE
@@ -217,6 +234,9 @@ class SavedNotesFragment : Fragment() {
             onDeleteClick = {
                 noteViewModel.delete(note)
                 Toast.makeText(requireContext(), getString(R.string.audio_recording_deleted), Toast.LENGTH_SHORT).show()
+            },
+            onCreateTextNote = { textNote ->
+                noteViewModel.insert(textNote)
             }
         ).show()
     }
@@ -246,13 +266,21 @@ class SavedNotesFragment : Fragment() {
                         noteViewModel.togglePin(note)
                     }
                     ItemTouchHelper.LEFT -> {
-                        // Archive
+                        // Archive or Unarchive depending on current view
                         noteViewModel.toggleArchive(note)
-                        Snackbar.make(binding.root, getString(R.string.note_archived), Snackbar.LENGTH_LONG)
-                            .setAction(getString(R.string.action_undo)) {
-                                noteViewModel.toggleArchive(note.copy(isArchived = true))
-                            }
-                            .show()
+                        if (isShowingArchived) {
+                            Snackbar.make(binding.root, getString(R.string.note_unarchived), Snackbar.LENGTH_LONG)
+                                .setAction(getString(R.string.action_undo)) {
+                                    noteViewModel.toggleArchive(note.copy(isArchived = false))
+                                }
+                                .show()
+                        } else {
+                            Snackbar.make(binding.root, getString(R.string.note_archived), Snackbar.LENGTH_LONG)
+                                .setAction(getString(R.string.action_undo)) {
+                                    noteViewModel.toggleArchive(note.copy(isArchived = true))
+                                }
+                                .show()
+                        }
                     }
                 }
             }
@@ -298,12 +326,13 @@ class SavedNotesFragment : Fragment() {
                     )
                     c.drawRoundRect(background, 12f, 12f, paint)
 
-                    // Draw archive text
+                    // Draw archive / unarchive text
                     paint.color = ContextCompat.getColor(requireContext(), R.color.white)
                     paint.textSize = 32f
                     paint.textAlign = Paint.Align.CENTER
                     val textY = itemView.top + (itemView.height / 2f) + 12f
-                    c.drawText("ARCHIVE", itemView.right - 100f, textY, paint)
+                    val swipeLabel = if (isShowingArchived) "UNARCHIVE" else "ARCHIVE"
+                    c.drawText(swipeLabel, itemView.right - 110f, textY, paint)
                 }
 
                 super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)

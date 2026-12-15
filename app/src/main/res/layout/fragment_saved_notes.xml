@@ -21,18 +21,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
-            android:paddingTop="24dp">
-
-            <!-- Page Title -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="My Notes"
-                android:textSize="28sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:letterSpacing="-0.02"
-                android:layout_marginBottom="20dp" />
+            android:paddingTop="16dp">
 
             <!-- Search Bar -->
             <LinearLayout
@@ -41,13 +30,14 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_search_bar"
-                android:paddingHorizontal="20dp"
-                android:layout_marginBottom="16dp">
+                android:paddingHorizontal="18dp"
+                android:layout_marginBottom="14dp">
 
                 <ImageView
                     android:layout_width="20dp"
                     android:layout_height="20dp"
                     android:src="@drawable/ic_search"
+                    android:contentDescription="Search"
                     app:tint="@color/text_hint"
                     android:layout_marginEnd="12dp" />
 
@@ -90,9 +80,11 @@
                         android:layout_height="wrap_content"
                         android:text="@string/category_all"
                         android:checked="true"
-                        app:chipCornerRadius="20dp"
-                        app:chipBackgroundColor="@color/primary_50"
-                        app:chipStrokeWidth="0dp" />
+                        android:textColor="@color/chip_text_selector"
+                        app:chipBackgroundColor="@color/chip_bg_selector"
+                        app:chipStrokeColor="@color/chip_stroke_selector"
+                        app:chipStrokeWidth="1dp"
+                        app:chipCornerRadius="20dp" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipGeneral"
@@ -100,8 +92,11 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/category_general"
-                        app:chipCornerRadius="20dp"
-                        app:chipStrokeWidth="0dp" />
+                        android:textColor="@color/chip_text_selector"
+                        app:chipBackgroundColor="@color/chip_bg_selector"
+                        app:chipStrokeColor="@color/chip_stroke_selector"
+                        app:chipStrokeWidth="1dp"
+                        app:chipCornerRadius="20dp" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipWork"
@@ -109,8 +104,11 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/category_work"
-                        app:chipCornerRadius="20dp"
-                        app:chipStrokeWidth="0dp" />
+                        android:textColor="@color/chip_text_selector"
+                        app:chipBackgroundColor="@color/chip_bg_selector"
+                        app:chipStrokeColor="@color/chip_stroke_selector"
+                        app:chipStrokeWidth="1dp"
+                        app:chipCornerRadius="20dp" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipPersonal"
@@ -118,8 +116,11 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/category_personal"
-                        app:chipCornerRadius="20dp"
-                        app:chipStrokeWidth="0dp" />
+                        android:textColor="@color/chip_text_selector"
+                        app:chipBackgroundColor="@color/chip_bg_selector"
+                        app:chipStrokeColor="@color/chip_stroke_selector"
+                        app:chipStrokeWidth="1dp"
+                        app:chipCornerRadius="20dp" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipIdeas"
@@ -127,8 +128,23 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/category_ideas"
-                        app:chipCornerRadius="20dp"
-                        app:chipStrokeWidth="0dp" />
+                        android:textColor="@color/chip_text_selector"
+                        app:chipBackgroundColor="@color/chip_bg_selector"
+                        app:chipStrokeColor="@color/chip_stroke_selector"
+                        app:chipStrokeWidth="1dp"
+                        app:chipCornerRadius="20dp" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipArchived"
+                        style="@style/Widget.MaterialComponents.Chip.Choice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/category_archived"
+                        android:textColor="@color/chip_text_selector"
+                        app:chipBackgroundColor="@color/chip_bg_selector"
+                        app:chipStrokeColor="@color/chip_stroke_selector"
+                        app:chipStrokeWidth="1dp"
+                        app:chipCornerRadius="20dp" />
 
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
@@ -150,7 +166,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:padding="20dp">
+                    android:padding="18dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -164,9 +180,9 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="0"
-                            android:textSize="28sp"
+                            android:textSize="26sp"
                             android:textStyle="bold"
-                            android:textColor="@color/primary_500" />
+                            android:textColor="@color/primary_accent" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -196,9 +212,9 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="0"
-                            android:textSize="28sp"
+                            android:textSize="26sp"
                             android:textStyle="bold"
-                            android:textColor="@color/green_500" />
+                            android:textColor="@color/card_green_text" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -233,8 +249,9 @@
                     android:layout_height="36dp"
                     android:text="Export All"
                     android:textSize="12sp"
+                    android:textStyle="bold"
                     android:background="@drawable/button_text_style"
-                    android:textColor="@color/primary_500"
+                    android:textColor="@color/primary_accent"
                     android:textAllCaps="false"
                     android:visibility="gone" />
 
@@ -247,13 +264,16 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:padding="48dp"
+                android:paddingHorizontal="32dp"
+                android:paddingVertical="48dp"
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="100dp"
-                    android:layout_height="100dp"
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
                     android:src="@drawable/ic_empty_notes"
+                    android:contentDescription="No notes"
+                    app:tint="@color/text_hint"
                     android:alpha="0.6"
                     android:layout_marginBottom="20dp" />
 
@@ -285,7 +305,7 @@
                 android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="false"
                 android:clipToPadding="false"
-                android:paddingBottom="80dp"
+                android:paddingBottom="96dp"
                 tools:listitem="@layout/item_note" />
 
         </LinearLayout>

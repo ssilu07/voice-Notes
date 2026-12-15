@@ -1,12 +1,15 @@
 package com.royals.voicenotes.fragments
 
 import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
-import android.media.MediaRecorder
+import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.os.IBinder
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -17,13 +20,21 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import com.royals.voicenotes.AudioRecordingService
+import com.royals.voicenotes.AudioTranscribeHelper
 import com.royals.voicenotes.Constants
 import com.royals.voicenotes.Note
 import com.royals.voicenotes.NoteViewModel
 import com.royals.voicenotes.R
+import com.royals.voicenotes.RecordingState
 import com.royals.voicenotes.databinding.FragmentAudioRecordBinding
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -40,24 +51,47 @@ class AudioRecordFragment : Fragment() {
 
     private val noteViewModel: NoteViewModel by activityViewModels()
 
-    private var mediaRecorder: MediaRecorder? = null
+    private var recordingService: AudioRecordingService? = null
+    private var isServiceBound = false
+    private var serviceStateJob: Job? = null
+    private var pendingStartAfterBind = false
+
     private var mediaPlayer: MediaPlayer? = null
     private var audioFilePath: String? = null
+    private var selectedCategory: String = Note.CATEGORY_GENERAL
 
     private var isRecording = false
+    private var isPaused = false
     private var isPlaying = false
-    private var isTransitioning = false  // Guard against rapid button clicks
-    private var recordingStartTime: Long = 0
-    private var recordingDuration: Long = 0
+    private var isTransitioning = false
+    private var recordingDuration: Long = 0L
+    private var isIndicatorAnimating = false
 
-    private val handler = Handler(Looper.getMainLooper())
-    private val updateTimerRunnable = object : Runnable {
-        override fun run() {
-            if (isRecording && _binding != null) {
-                val elapsed = System.currentTimeMillis() - recordingStartTime
-                updateTimerDisplay(elapsed)
-                handler.postDelayed(this, Constants.TIMER_UPDATE_INTERVAL_MS)
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val binder = service as? AudioRecordingService.LocalBinder ?: return
+            recordingService = binder.getService()
+            isServiceBound = true
+
+            observeServiceState()
+
+            val currentState = recordingService?.recordingState?.value
+            if (currentState != null && currentState.isRecording) {
+                // Re-attach cleanly to an ongoing background recording
+                audioFilePath = currentState.audioFilePath
+                applyRecordingUiState(currentState)
+                pendingStartAfterBind = false
+            } else if (pendingStartAfterBind) {
+                pendingStartAfterBind = false
+                startRecordingViaService()
             }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            isServiceBound = false
+            recordingService = null
+            serviceStateJob?.cancel()
+            serviceStateJob = null
         }
     }
 
@@ -67,7 +101,7 @@ class AudioRecordFragment : Fragment() {
     ) { isGranted ->
         if (isGranted) {
             Log.i(TAG, "Audio permission granted")
-            startRecording()
+            bindAndStartRecording()
         } else {
             Log.e(TAG, "Audio permission denied")
             Toast.makeText(requireContext(), getString(R.string.recording_permission_required), Toast.LENGTH_LONG).show()
@@ -86,11 +120,48 @@ class AudioRecordFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        savedInstanceState?.let { state ->
+            selectedCategory = state.getString(KEY_CATEGORY, Note.CATEGORY_GENERAL)
+        }
+
+        setupCategoryChips()
+        selectCategoryChip(selectedCategory)
         setupClickListeners()
         checkPermissionAndStartRecording()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_CATEGORY, selectedCategory)
+    }
+
+    private fun setupCategoryChips() {
+        binding.chipGroupCategory.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedCategory = when (checkedIds.firstOrNull()) {
+                R.id.chipCategoryWork -> Note.CATEGORY_WORK
+                R.id.chipCategoryPersonal -> Note.CATEGORY_PERSONAL
+                R.id.chipCategoryIdeas -> Note.CATEGORY_IDEAS
+                else -> Note.CATEGORY_GENERAL
+            }
+        }
+    }
+
+    private fun selectCategoryChip(category: String) {
+        val chipId = when (category) {
+            Note.CATEGORY_WORK -> R.id.chipCategoryWork
+            Note.CATEGORY_PERSONAL -> R.id.chipCategoryPersonal
+            Note.CATEGORY_IDEAS -> R.id.chipCategoryIdeas
+            else -> R.id.chipCategoryGeneral
+        }
+        binding.chipGroupCategory.check(chipId)
+    }
+
     private fun setupClickListeners() {
+        binding.btnPauseResumeRecording.setOnClickListener {
+            if (isTransitioning) return@setOnClickListener
+            if (isPaused) resumeRecording() else pauseRecording()
+        }
+
         binding.btnStopRecording.setOnClickListener {
             if (isRecording && !isTransitioning) {
                 stopRecording()
@@ -104,6 +175,20 @@ class AudioRecordFragment : Fragment() {
             } else {
                 startPlayback()
             }
+        }
+
+        binding.btnTranscribeRecording.setOnClickListener {
+            if (isPlaying) pausePlayback()
+            val timeOnly = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            AudioTranscribeHelper.showTranscribeDialog(
+                context = requireContext(),
+                audioFilePath = audioFilePath,
+                sourceTitle = "Voice Recording $timeOnly",
+                category = selectedCategory,
+                onTextNoteCreated = { textNote ->
+                    noteViewModel.insert(textNote)
+                }
+            )
         }
 
         binding.btnSaveRecording.setOnClickListener {
@@ -128,7 +213,7 @@ class AudioRecordFragment : Fragment() {
             ContextCompat.checkSelfPermission(
                 requireContext(), Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED -> {
-                startRecording()
+                bindAndStartRecording()
             }
             else -> {
                 requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -136,49 +221,104 @@ class AudioRecordFragment : Fragment() {
         }
     }
 
-    private fun startRecording() {
-        if (isRecording || isTransitioning) return
-        isTransitioning = true
-        try {
-            // Create file path
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val fileName = "voice_recording_$timestamp.m4a"
-            val audioDir = File(requireContext().getExternalFilesDir(null), "VoiceRecordings")
-            if (!audioDir.exists()) {
-                audioDir.mkdirs()
+    private fun bindAndStartRecording() {
+        pendingStartAfterBind = true
+        val intent = Intent(requireContext(), AudioRecordingService::class.java)
+        requireContext().bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
+    private fun observeServiceState() {
+        serviceStateJob?.cancel()
+        val service = recordingService ?: return
+        serviceStateJob = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                service.recordingState.collect { state ->
+                    if (_binding == null) return@collect
+                    applyRecordingUiState(state)
+                }
             }
-            audioFilePath = File(audioDir, fileName).absolutePath
+        }
+    }
 
-            // Setup MediaRecorder
-            mediaRecorder = MediaRecorder().apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setOutputFile(audioFilePath)
-                prepare()
-                start()
+    private fun applyRecordingUiState(state: RecordingState) {
+        isRecording = state.isRecording
+        isPaused = state.isPaused
+        if (state.audioFilePath != null) {
+            audioFilePath = state.audioFilePath
+        }
+
+        if (state.isRecording) {
+            updateTimerDisplay(state.elapsedMillis)
+            if (!state.isPaused) {
+                binding.waveformVisualizer.addAmplitude(state.maxAmplitude)
+                binding.tvStatus.text = "🔴 Recording..."
+                binding.btnPauseResumeRecording.setImageResource(R.drawable.ic_pause)
+                binding.btnPauseResumeRecording.backgroundTintList =
+                    ContextCompat.getColorStateList(requireContext(), R.color.primary_500)
+                if (!isIndicatorAnimating) {
+                    isIndicatorAnimating = true
+                    animateRecordingIndicator()
+                }
+            } else {
+                binding.tvStatus.text = "⏸️ Recording paused"
+                binding.btnPauseResumeRecording.setImageResource(R.drawable.ic_mic)
+                binding.btnPauseResumeRecording.backgroundTintList =
+                    ContextCompat.getColorStateList(requireContext(), R.color.green_600)
             }
-
-            isRecording = true
-            recordingStartTime = System.currentTimeMillis()
-
-            // Update UI
-            binding.tvStatus.text = "🔴 Recording..."
             binding.btnStopRecording.isEnabled = true
+            binding.btnPauseResumeRecording.isEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
             binding.btnPlayPause.isEnabled = false
             binding.btnSaveRecording.isEnabled = false
             binding.recordingIndicator.visibility = View.VISIBLE
             binding.playbackControls.visibility = View.GONE
+        }
+    }
 
-            // Start timer
-            handler.post(updateTimerRunnable)
-            animateRecordingIndicator()
+    private fun startRecordingViaService() {
+        val service = recordingService ?: return
+        if (isRecording || isTransitioning) return
+        isTransitioning = true
+        try {
+            val intent = Intent(requireContext(), AudioRecordingService::class.java)
+            ContextCompat.startForegroundService(requireContext(), intent)
 
-            Log.i(TAG, "Recording started: $audioFilePath")
-
-        } catch (e: IOException) {
-            Log.e(TAG, "Failed to start recording", e)
+            binding.waveformVisualizer.clear()
+            val path = service.startRecording()
+            if (path != null) {
+                audioFilePath = path
+                isRecording = true
+                isPaused = false
+                Toast.makeText(requireContext(), getString(R.string.recording_started), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(requireContext(), getString(R.string.recording_start_failed), Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start recording via service", e)
             Toast.makeText(requireContext(), getString(R.string.recording_start_failed), Toast.LENGTH_SHORT).show()
+        } finally {
+            isTransitioning = false
+        }
+    }
+
+    private fun pauseRecording() {
+        if (!isRecording || isPaused || isTransitioning) return
+        isTransitioning = true
+        try {
+            recordingService?.pauseRecording()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to pause recording", e)
+        } finally {
+            isTransitioning = false
+        }
+    }
+
+    private fun resumeRecording() {
+        if (!isRecording || !isPaused || isTransitioning) return
+        isTransitioning = true
+        try {
+            recordingService?.resumeRecording()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to resume recording", e)
         } finally {
             isTransitioning = false
         }
@@ -188,23 +328,19 @@ class AudioRecordFragment : Fragment() {
         if (!isRecording || isTransitioning) return
         isTransitioning = true
         try {
-            mediaRecorder?.apply {
-                try {
-                    stop()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error stopping recorder", e)
-                } finally {
-                    release()
-                }
+            val result = recordingService?.stopRecording()
+            if (result != null) {
+                audioFilePath = result.first ?: audioFilePath
+                recordingDuration = result.second
             }
-            mediaRecorder = null
             isRecording = false
-            recordingDuration = System.currentTimeMillis() - recordingStartTime
+            isPaused = false
+            isIndicatorAnimating = false
 
-            handler.removeCallbacks(updateTimerRunnable)
-
+            updateTimerDisplay(recordingDuration)
             binding.tvStatus.text = "✅ Recording completed"
             binding.btnStopRecording.isEnabled = false
+            binding.btnPauseResumeRecording.isEnabled = false
             binding.btnPlayPause.isEnabled = true
             binding.btnSaveRecording.isEnabled = true
             binding.recordingIndicator.visibility = View.GONE
@@ -212,7 +348,7 @@ class AudioRecordFragment : Fragment() {
             binding.btnPlayPause.setImageResource(R.drawable.ic_play)
 
             Log.i(TAG, "Recording stopped. Duration: ${recordingDuration}ms")
-            Toast.makeText(requireContext(), getString(R.string.recording_started), Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), getString(R.string.recording_stopped), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to stop recording", e)
             Toast.makeText(requireContext(), getString(R.string.recording_stop_error), Toast.LENGTH_SHORT).show()
@@ -224,7 +360,6 @@ class AudioRecordFragment : Fragment() {
     private fun startPlayback() {
         try {
             if (audioFilePath != null && File(audioFilePath!!).exists()) {
-                // Release existing player before creating new one
                 releaseMediaPlayer()
                 mediaPlayer = MediaPlayer().apply {
                     setDataSource(audioFilePath)
@@ -268,9 +403,7 @@ class AudioRecordFragment : Fragment() {
 
     private fun saveRecording() {
         if (audioFilePath != null && File(audioFilePath!!).exists()) {
-            val timestamp = SimpleDateFormat("MMM dd, yyyy - HH:mm", Locale.getDefault()).format(
-                Date()
-            )
+            val timestamp = SimpleDateFormat("MMM dd, yyyy - HH:mm", Locale.getDefault()).format(Date())
             val timeOnly = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             val title = "Voice Recording $timeOnly"
             val fileName = File(audioFilePath!!).name
@@ -278,14 +411,14 @@ class AudioRecordFragment : Fragment() {
 
             val content = "🎤 Audio recording\n📁 File: $fileName\n⏱️ Duration: $durationFormatted"
 
-            // UPDATED: Save with audio type and file path
             val note = Note(
                 id = 0,
                 title = title,
                 content = content,
                 timestamp = timestamp,
-                noteType = Note.Companion.TYPE_AUDIO,
-                audioFilePath = audioFilePath
+                noteType = Note.TYPE_AUDIO,
+                audioFilePath = audioFilePath,
+                category = selectedCategory
             )
 
             noteViewModel.insert(note)
@@ -308,15 +441,24 @@ class AudioRecordFragment : Fragment() {
     }
 
     private fun discardRecording() {
-        // Delete file
-        if (audioFilePath != null) {
-            val file = File(audioFilePath!!)
-            if (file.exists() && !file.delete()) {
-                android.util.Log.e("AudioRecordFragment", "Failed to delete recording: $audioFilePath")
-                Toast.makeText(requireContext(), getString(R.string.recording_delete_failed), Toast.LENGTH_SHORT).show()
-                return
+        releaseMediaPlayer()
+        binding.waveformVisualizer.clear()
+        val deleted = recordingService?.discardRecording() ?: run {
+            val path = audioFilePath
+            if (path != null) {
+                val file = File(path)
+                !file.exists() || file.delete()
+            } else {
+                true
             }
         }
+        if (!deleted) {
+            Log.e(TAG, "Failed to delete recording: $audioFilePath")
+            Toast.makeText(requireContext(), getString(R.string.recording_delete_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
+        isRecording = false
+        isPaused = false
         Toast.makeText(requireContext(), getString(R.string.recording_discarded), Toast.LENGTH_SHORT).show()
         findNavController().navigateUp()
     }
@@ -324,12 +466,12 @@ class AudioRecordFragment : Fragment() {
     private fun updateTimerDisplay(millis: Long) {
         val seconds = (millis / 1000) % 60
         val minutes = (millis / (1000 * 60)) % 60
-        val hours = (millis / (1000 * 60 * 60))
+        val hours = millis / (1000 * 60 * 60)
 
         val timeString = if (hours > 0) {
-            String.format("%02d:%02d:%02d", hours, minutes, seconds)
+            String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
         } else {
-            String.format("%02d:%02d", minutes, seconds)
+            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
         }
 
         binding.tvTimer.text = timeString
@@ -338,11 +480,14 @@ class AudioRecordFragment : Fragment() {
     private fun formatDuration(millis: Long): String {
         val seconds = (millis / 1000) % 60
         val minutes = (millis / (1000 * 60)) % 60
-        return String.format("%02d:%02d", minutes, seconds)
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
     }
 
     private fun animateRecordingIndicator() {
-        if (_binding == null) return
+        if (_binding == null || !isRecording) {
+            isIndicatorAnimating = false
+            return
+        }
         binding.recordingIndicator.animate()
             .alpha(0.3f)
             .setDuration(Constants.RECORDING_ANIMATION_DURATION_MS)
@@ -354,9 +499,13 @@ class AudioRecordFragment : Fragment() {
                         .withEndAction {
                             if (isRecording && _binding != null) {
                                 animateRecordingIndicator()
+                            } else {
+                                isIndicatorAnimating = false
                             }
                         }
                         .start()
+                } else {
+                    isIndicatorAnimating = false
                 }
             }
             .start()
@@ -380,40 +529,34 @@ class AudioRecordFragment : Fragment() {
         isPlaying = false
     }
 
-    private fun releaseMediaRecorder() {
-        try {
-            mediaRecorder?.apply {
-                try {
-                    if (isRecording) stop()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error stopping recorder", e)
-                } finally {
-                    release()
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error releasing recorder", e)
-        }
-        mediaRecorder = null
-        isRecording = false
-    }
-
     override fun onPause() {
         super.onPause()
+        // Only pause local preview playback; foreground service keeps recording alive in background!
         if (isPlaying) {
             pausePlayback()
-        }
-        // Stop recording when fragment goes to background (e.g. home button)
-        if (isRecording) {
-            stopRecording()
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        handler.removeCallbacksAndMessages(null)  // Clear ALL pending callbacks
+        isIndicatorAnimating = false
+        serviceStateJob?.cancel()
+        serviceStateJob = null
+        if (isServiceBound) {
+            try {
+                requireContext().unbindService(serviceConnection)
+            } catch (_: Exception) {}
+            isServiceBound = false
+        }
+        recordingService = null
+        if (_binding != null) {
+            binding.waveformVisualizer.clear()
+        }
         releaseMediaPlayer()
-        releaseMediaRecorder()
         _binding = null
+    }
+
+    companion object {
+        private const val KEY_CATEGORY = "key_audio_category"
     }
 }

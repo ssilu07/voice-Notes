@@ -83,7 +83,8 @@
     <string name="speech_setup_failed">Failed to setup speech recognition</string>
     <string name="initializing">Initializing...</string>
     <string name="recording_permission_required">Audio recording permission is required</string>
-    <string name="recording_started">Recording saved!</string>
+    <string name="recording_started">Recording started</string>
+    <string name="recording_stopped">Recording completed</string>
     <string name="recording_start_failed">Failed to start recording</string>
     <string name="recording_stop_error">Error stopping recording</string>
     <string name="playback_failed">Failed to play recording</string>
@@ -111,9 +112,11 @@
     <string name="backup_success">Backup saved to Downloads</string>
     <string name="backup_failed">Failed to create backup</string>
     <string name="restore_success">Notes restored successfully (%1$d notes)</string>
+    <string name="restore_success_full">Restored %1$d notes and %2$d tasks</string>
     <string name="restore_failed">Failed to restore backup</string>
     <string name="restore_confirm_title">Restore Backup</string>
     <string name="restore_confirm_message">This will add backed up notes to your existing notes. Continue?</string>
+    <string name="restore_confirm_message_full">Restore %1$d notes and %2$d tasks from this backup?</string>
     <string name="action_restore">Restore</string>
     <string name="no_backup_file">No backup file selected</string>
 
@@ -130,6 +133,7 @@
     <string name="category_work">Work</string>
     <string name="category_personal">Personal</string>
     <string name="category_ideas">Ideas</string>
+    <string name="category_archived">Archived</string>
     <string name="action_backup">Backup Notes</string>
     <string name="action_restore_backup">Restore Backup</string>
 
@@ -158,4 +162,33 @@
 
     <!-- File Provider -->
     <string name="file_provider_authority">com.royals.voicenotes.fileprovider</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="quick_record_title">Quick Record</string>
+
+    <!-- Category Selection -->
+    <string name="label_category">Category</string>
+
+    <!-- Foreground Recording Notification -->
+    <string name="recording_channel_name">Audio Recording</string>
+    <string name="recording_channel_description">Ongoing notification while recording audio in the background</string>
+    <string name="recording_notification_title">Voice Notes Recording</string>
+    <string name="recording_notification_active">Recording • %1$s</string>
+    <string name="recording_notification_paused">Paused • %1$s</string>
+
+    <!-- Audio Transcription / Convert to Text -->
+    <string name="action_transcribe_to_text">Convert to Text Note</string>
+    <string name="transcribe_dialog_title">Convert Audio to Text Note</string>
+    <string name="transcribe_hint">Dictate or type your transcript here...</string>
+    <string name="transcribe_btn_auto">Auto-Transcribe</string>
+    <string name="transcribe_btn_dictate">Dictate</string>
+    <string name="transcribe_btn_stop">Stop</string>
+    <string name="transcribe_btn_save">Save Text Note</string>
+    <string name="transcribe_status_ready">Tap Auto-Transcribe (Android 13+) or Dictate while listening, or type directly.</string>
+    <string name="transcribe_status_decoding">Decoding audio for transcription...</string>
+    <string name="transcribe_status_listening">Listening... speak or play audio to dictate.</string>
+    <string name="transcribe_status_fallback_older_api">Direct file transcription requires Android 13+. Use Dictate or type your transcript below.</string>
+    <string name="transcribe_status_fallback_error">Automatic file transcription is unavailable on this device (%1$s). Use Dictate or type your transcript below.</string>
+    <string name="transcribe_saved_success">Text note created from audio!</string>
+    <string name="transcribe_empty_error">Please enter or transcribe some text first</string>
 </resources>

@@ -50,6 +50,16 @@
                 app:tint="@color/text_secondary" />
 
             <ImageButton
+                android:id="@+id/btnExtractTasks"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:src="@drawable/ic_task_list"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Extract Tasks"
+                android:layout_marginEnd="4dp"
+                app:tint="@color/primary_accent" />
+
+            <ImageButton
                 android:id="@+id/btnEdit"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -57,7 +67,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Edit"
                 android:layout_marginEnd="4dp"
-                app:tint="@color/primary_500" />
+                app:tint="@color/primary_accent" />
 
             <ImageButton
                 android:id="@+id/btnDelete"
@@ -66,7 +76,7 @@
                 android:src="@drawable/ic_delete"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Delete"
-                app:tint="@color/red_400" />
+                app:tint="@color/red_500" />
 
         </LinearLayout>
 
@@ -104,7 +114,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:layout_marginBottom="20dp">
+                    android:layout_marginBottom="12dp">
 
                     <TextView
                         android:id="@+id/tvTimestamp"
@@ -114,6 +124,7 @@
                         android:textSize="13sp"
                         android:textColor="@color/text_hint"
                         android:drawableStart="@drawable/ic_time"
+                        android:drawableTint="@color/text_hint"
                         android:drawablePadding="6dp"
                         tools:text="Dec 15, 2024 - 14:30" />
 
@@ -122,17 +133,86 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textSize="12sp"
-                        android:textColor="@color/primary_500"
+                        android:textColor="@color/card_blue_text"
                         android:textStyle="bold"
                         android:background="@drawable/bg_chip_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
                         android:drawableStart="@drawable/ic_reminder"
+                        android:drawableTint="@color/card_blue_text"
                         android:drawablePadding="4dp"
                         android:visibility="gone"
                         tools:text="Mar 20" />
 
                 </LinearLayout>
+
+                <!-- Category Chips -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:scrollbars="none"
+                    android:clipToPadding="false">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupCategory"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:singleSelection="true"
+                        app:selectionRequired="true"
+                        app:chipSpacingHorizontal="8dp">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCategoryGeneral"
+                            style="@style/Widget.MaterialComponents.Chip.Choice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/category_general"
+                            android:checked="true"
+                            android:textColor="@color/chip_text_selector"
+                            app:chipBackgroundColor="@color/chip_bg_selector"
+                            app:chipStrokeColor="@color/chip_stroke_selector"
+                            app:chipStrokeWidth="1dp"
+                            app:chipCornerRadius="20dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCategoryWork"
+                            style="@style/Widget.MaterialComponents.Chip.Choice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/category_work"
+                            android:textColor="@color/chip_text_selector"
+                            app:chipBackgroundColor="@color/chip_bg_selector"
+                            app:chipStrokeColor="@color/chip_stroke_selector"
+                            app:chipStrokeWidth="1dp"
+                            app:chipCornerRadius="20dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCategoryPersonal"
+                            style="@style/Widget.MaterialComponents.Chip.Choice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/category_personal"
+                            android:textColor="@color/chip_text_selector"
+                            app:chipBackgroundColor="@color/chip_bg_selector"
+                            app:chipStrokeColor="@color/chip_stroke_selector"
+                            app:chipStrokeWidth="1dp"
+                            app:chipCornerRadius="20dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCategoryIdeas"
+                            style="@style/Widget.MaterialComponents.Chip.Choice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/category_ideas"
+                            android:textColor="@color/chip_text_selector"
+                            app:chipBackgroundColor="@color/chip_bg_selector"
+                            app:chipStrokeColor="@color/chip_stroke_selector"
+                            app:chipStrokeWidth="1dp"
+                            app:chipCornerRadius="20dp" />
+
+                    </com.google.android.material.chip.ChipGroup>
+                </HorizontalScrollView>
 
                 <!-- Divider -->
                 <View

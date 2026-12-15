@@ -84,6 +84,119 @@ object TextAnalyzer {
             .map { "#${it.key}" }
     }
 
+    /**
+     * Extracts actionable tasks / to-dos from note text.
+     * Supports both English and Hindi task patterns.
+     */
+    fun extractActionItems(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+
+        val candidates = mutableListOf<String>()
+        val lines = text.split("\n").flatMap { splitSentences(it) }
+
+        val actionRegexes = listOf(
+            Regex("(?i)\\b(?:need to|must|have to|should|remember to|don't forget to|todo:?|action item:?)\\s+([^.!?\\n]+)"),
+            Regex("(?i)\\b(?:call|email|text|contact|send|buy|order|purchase|schedule|arrange|finish|complete|submit|clean|check)\\s+([a-zA-Z0-9\\s]{3,40})"),
+            Regex("(?i)([^.!?\\n]+?\\s+(?:karna hai|karni hai|karne hai|bhejna hai|kharidna hai|batana hai|call karna))")
+        )
+
+        for (line in lines) {
+            val trimmed = line.trim().replace(Regex("^[•\\-*\\d.]+\\s*"), "")
+            if (trimmed.length < 5) continue
+
+            var matched = false
+            for (regex in actionRegexes) {
+                val match = regex.find(trimmed)
+                if (match != null) {
+                    val rawItem = if (match.groupValues.size > 1 && match.groupValues[1].isNotBlank()) {
+                        match.groupValues[1].trim()
+                    } else {
+                        trimmed
+                    }
+
+                    val cleaned = rawItem
+                        .replace(Regex("^to\\s+", RegexOption.IGNORE_CASE), "")
+                        .trim()
+
+                    if (cleaned.length >= 4) {
+                        candidates.add(cleaned.replaceFirstChar { it.uppercase() })
+                        matched = true
+                        break
+                    }
+                }
+            }
+
+            // Also capture explicit bullet points that look like tasks
+            if (!matched && (line.trim().startsWith("- [ ]") || line.trim().startsWith("todo:"))) {
+                val clean = trimmed.replace(Regex("^(?:- \\[ \\]|todo:)\\s*", RegexOption.IGNORE_CASE), "").trim()
+                if (clean.length >= 4) {
+                    candidates.add(clean.replaceFirstChar { it.uppercase() })
+                }
+            }
+        }
+
+        return candidates.distinct().take(10)
+    }
+
+    /**
+     * Generates a concise, meaningful title from text rather than an arbitrary character cut.
+     */
+    fun generateSmartTitle(text: String, maxLength: Int = Constants.MAX_TITLE_LENGTH): String {
+        val clean = text.trim()
+            .replace(Regex("^(?:this is a note about|note about|remind me to|today's note|note:|memo:)\\s*", RegexOption.IGNORE_CASE), "")
+            .trim()
+
+        if (clean.isBlank()) return "Voice Note"
+
+        val firstSentence = splitSentences(clean).firstOrNull() ?: clean
+        if (firstSentence.length <= maxLength) {
+            return firstSentence.replaceFirstChar { it.uppercase() }
+        }
+
+        // Cut cleanly at word boundary
+        val words = firstSentence.split("\\s+".toRegex())
+        val sb = StringBuilder()
+        for (w in words) {
+            if (sb.length + w.length + 1 <= maxLength) {
+                if (sb.isNotEmpty()) sb.append(" ")
+                sb.append(w)
+            } else {
+                break
+            }
+        }
+
+        val result = sb.toString().trim()
+        return if (result.isNotEmpty()) "$result..." else firstSentence.take(maxLength) + "..."
+    }
+
+    /**
+     * Generates an attractive structured summary including Key Highlights and Action Items.
+     */
+    fun generateStructuredSummary(text: String): String {
+        if (text.isBlank()) return "Nothing to summarize."
+
+        val summary = summarize(text, maxSentences = 3)
+        val actionItems = extractActionItems(text)
+        val tags = generateTags(text, maxTags = 4)
+
+        val sb = StringBuilder()
+        sb.append("📋 Summary:\n").append(summary).append("\n\n")
+
+        if (actionItems.isNotEmpty()) {
+            sb.append("⚡ Action Items:\n")
+            actionItems.forEach { item ->
+                sb.append("• ").append(item).append("\n")
+            }
+            sb.append("\n")
+        }
+
+        if (tags.isNotEmpty()) {
+            sb.append("🏷️ Tags: ").append(tags.joinToString("  "))
+        }
+
+        return sb.toString().trim()
+    }
+
     private fun splitSentences(text: String): List<String> {
         return text.split(Regex("[.!?]+"))
             .map { it.trim() }

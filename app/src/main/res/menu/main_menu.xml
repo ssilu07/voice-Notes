@@ -6,6 +6,7 @@
         android:id="@+id/action_voice_command"
         android:title="Voice Command"
         android:icon="@drawable/ic_mic"
+        app:iconTint="@color/primary_500"
         app:showAsAction="always" />
 
     <item

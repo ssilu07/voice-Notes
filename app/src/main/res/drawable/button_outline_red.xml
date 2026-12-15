@@ -3,8 +3,8 @@
     android:color="#40EF4444">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/red_50" />
-            <stroke android:width="1.5dp" android:color="@color/red_300" />
+            <solid android:color="@color/card_red_bg" />
+            <stroke android:width="1.5dp" android:color="@color/red_500" />
             <corners android:radius="14dp" />
         </shape>
     </item>

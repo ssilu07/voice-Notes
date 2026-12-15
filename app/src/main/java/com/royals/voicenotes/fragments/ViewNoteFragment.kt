@@ -11,7 +11,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.google.android.material.snackbar.Snackbar
 import com.royals.voicenotes.Constants
 import com.royals.voicenotes.Note
@@ -20,6 +22,9 @@ import com.royals.voicenotes.NoteViewModel
 import com.royals.voicenotes.R
 import com.royals.voicenotes.ReminderHelper
 import com.royals.voicenotes.RichTextHelper
+import com.royals.voicenotes.Task
+import com.royals.voicenotes.TaskViewModel
+import com.royals.voicenotes.TextAnalyzer
 import com.royals.voicenotes.databinding.FragmentViewNoteBinding
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
@@ -34,9 +39,13 @@ class ViewNoteFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val noteViewModel: NoteViewModel by activityViewModels()
+    private val taskViewModel: TaskViewModel by activityViewModels()
     private var currentNote: Note? = null
     private var isEditMode = false
     private var originalContent: String = ""  // For undo support
+    private var selectedCategory: String = Note.CATEGORY_GENERAL
+    private var originalCategory: String = Note.CATEGORY_GENERAL
+    private var restoredUnsavedContent: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -49,6 +58,12 @@ class ViewNoteFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        savedInstanceState?.let { state ->
+            isEditMode = state.getBoolean(KEY_IS_EDIT_MODE, false)
+            originalContent = state.getString(KEY_ORIGINAL_CONTENT, "")
+            restoredUnsavedContent = state.getString(KEY_UNSAVED_CONTENT, null)
+        }
+
         // Get note ID from arguments
         val noteId = arguments?.getInt("noteId", -1) ?: -1
         if (noteId != -1) {
@@ -58,15 +73,38 @@ class ViewNoteFragment : Fragment() {
             findNavController().navigateUp()
         }
 
+        setupCategoryChips()
         setupClickListeners()
         setupFormattingToolbar()
+        if (isEditMode) {
+            applyEditModeUi(true)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_IS_EDIT_MODE, isEditMode)
+        outState.putString(KEY_ORIGINAL_CONTENT, originalContent)
+        if (isEditMode && _binding != null) {
+            outState.putString(KEY_UNSAVED_CONTENT, RichTextHelper.toHtml(binding.etNoteContent.text))
+        }
     }
 
     private fun loadNote(noteId: Int) {
         noteViewModel.allNotes.observe(viewLifecycleOwner) { notes ->
-            currentNote = notes.find { it.id == noteId }
-            currentNote?.let { note ->
-                displayNote(note)
+            val found = notes.find { it.id == noteId }
+            if (found != null) {
+                currentNote = found
+                displayNote(found)
+            } else {
+                // Fallback for archived notes (not in allNotes)
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val archivedNote = noteViewModel.getNoteById(noteId)
+                    if (archivedNote != null && _binding != null) {
+                        currentNote = archivedNote
+                        displayNote(archivedNote)
+                    }
+                }
             }
         }
     }
@@ -74,7 +112,6 @@ class ViewNoteFragment : Fragment() {
     private fun displayNote(note: Note) {
         binding.apply {
             tvNoteTitle.text = note.title
-            etNoteContent.setText(note.content)
             tvTimestamp.text = note.timestamp
 
             // Show reminder info if set
@@ -86,9 +123,64 @@ class ViewNoteFragment : Fragment() {
                 tvReminderInfo.visibility = View.GONE
             }
 
-            // Make content non-editable initially
-            etNoteContent.isEnabled = false
-            etNoteContent.isFocusable = false
+            // Show current category
+            if (!isEditMode) {
+                selectedCategory = note.category
+                selectCategoryChip(note.category)
+            }
+
+            if (isEditMode) {
+                restoredUnsavedContent?.let { unsavedHtml ->
+                    etNoteContent.setText(RichTextHelper.fromHtml(unsavedHtml))
+                    restoredUnsavedContent = null
+                }
+                applyEditModeUi(true)
+            } else {
+                if (note.isTextNote()) {
+                    etNoteContent.setText(RichTextHelper.fromHtml(note.content))
+                } else {
+                    etNoteContent.setText(note.content)
+                }
+                applyEditModeUi(false)
+            }
+        }
+    }
+
+    private fun setupCategoryChips() {
+        binding.chipGroupCategory.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedCategory = when (checkedIds.firstOrNull()) {
+                R.id.chipCategoryWork -> Note.CATEGORY_WORK
+                R.id.chipCategoryPersonal -> Note.CATEGORY_PERSONAL
+                R.id.chipCategoryIdeas -> Note.CATEGORY_IDEAS
+                else -> Note.CATEGORY_GENERAL
+            }
+        }
+    }
+
+    private fun selectCategoryChip(category: String) {
+        val chipId = when (category) {
+            Note.CATEGORY_WORK -> R.id.chipCategoryWork
+            Note.CATEGORY_PERSONAL -> R.id.chipCategoryPersonal
+            Note.CATEGORY_IDEAS -> R.id.chipCategoryIdeas
+            else -> R.id.chipCategoryGeneral
+        }
+        binding.chipGroupCategory.check(chipId)
+    }
+
+    private fun applyEditModeUi(editing: Boolean) {
+        binding.apply {
+            etNoteContent.isEnabled = editing
+            etNoteContent.isFocusable = editing
+            etNoteContent.isFocusableInTouchMode = editing
+            chipCategoryGeneral.isEnabled = editing
+            chipCategoryWork.isEnabled = editing
+            chipCategoryPersonal.isEnabled = editing
+            chipCategoryIdeas.isEnabled = editing
+            btnEdit.setImageResource(if (editing) R.drawable.ic_save else R.drawable.ic_edit)
+            formattingToolbar.visibility = if (editing) View.VISIBLE else View.GONE
+            if (editing) {
+                etNoteContent.requestFocus()
+            }
         }
     }
 
@@ -131,42 +223,43 @@ class ViewNoteFragment : Fragment() {
         binding.btnReminder.setOnClickListener {
             showReminderPicker()
         }
+
+        binding.btnExtractTasks.setOnClickListener {
+            extractTasksFromNote()
+        }
     }
 
     private fun enableEditMode() {
         isEditMode = true
-        originalContent = binding.etNoteContent.text.toString()
-        binding.apply {
-            etNoteContent.isEnabled = true
-            etNoteContent.isFocusable = true
-            etNoteContent.isFocusableInTouchMode = true
-            etNoteContent.requestFocus()
-            btnEdit.setImageResource(R.drawable.ic_save)
-            formattingToolbar.visibility = View.VISIBLE
-        }
+        originalContent = RichTextHelper.toHtml(binding.etNoteContent.text)
+        originalCategory = selectedCategory
+        applyEditModeUi(true)
     }
 
     private fun saveNote() {
-        val updatedContent = binding.etNoteContent.text.toString().trim()
+        val plainText = binding.etNoteContent.text.toString().trim()
 
-        if (updatedContent.isEmpty()) {
+        if (plainText.isEmpty()) {
             Toast.makeText(requireContext(), getString(R.string.note_content_empty), Toast.LENGTH_SHORT).show()
             return
         }
+
+        val formattedContent = RichTextHelper.toHtml(binding.etNoteContent.text)
 
         currentNote?.let { note ->
             val currentTime = SimpleDateFormat("MMM dd, yyyy - HH:mm", Locale.getDefault()).format(
                 Date()
             )
-            val updatedTitle = if (updatedContent.length > Constants.MAX_TITLE_LENGTH)
-                updatedContent.substring(0, Constants.MAX_TITLE_LENGTH) + "..."
+            val updatedTitle = if (plainText.length > Constants.MAX_TITLE_LENGTH)
+                plainText.substring(0, Constants.MAX_TITLE_LENGTH) + "..."
             else
-                updatedContent
+                plainText
 
             val updatedNote = note.copy(
                 title = updatedTitle,
-                content = updatedContent,
-                timestamp = currentTime
+                content = formattedContent,
+                timestamp = currentTime,
+                category = selectedCategory
             )
 
             noteViewModel.update(updatedNote)
@@ -281,9 +374,12 @@ class ViewNoteFragment : Fragment() {
             .setTitle(getString(R.string.discard_changes_title))
             .setMessage(getString(R.string.discard_changes_message))
             .setPositiveButton(getString(R.string.action_discard)) { _, _ ->
-                // Restore original content before navigating back
-                binding.etNoteContent.setText(originalContent)
+                // Restore original content and category before navigating back
+                binding.etNoteContent.setText(RichTextHelper.fromHtml(originalContent))
+                selectedCategory = originalCategory
+                selectCategoryChip(originalCategory)
                 isEditMode = false
+                applyEditModeUi(false)
                 binding.formattingToolbar.visibility = View.GONE
                 findNavController().navigateUp()
             }
@@ -307,8 +403,70 @@ class ViewNoteFragment : Fragment() {
         }
     }
 
+    private fun extractTasksFromNote() {
+        val content = binding.etNoteContent.text.toString().trim()
+        val title = binding.tvNoteTitle.text.toString().trim()
+
+        if (content.isEmpty() && title.isEmpty()) {
+            Toast.makeText(requireContext(), "Note is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val fullText = if (content.isNotEmpty()) "$title\n$content" else title
+        val extractedTasks = TextAnalyzer.extractActionItems(fullText)
+
+        if (extractedTasks.isEmpty()) {
+            AlertDialog.Builder(requireContext())
+                .setTitle("Create Task")
+                .setMessage("No explicit action items found in text. Would you like to create a task from this note's title?")
+                .setPositiveButton("Create") { _, _ ->
+                    val taskTitle = if (title.isNotEmpty()) title else content.take(50)
+                    taskViewModel.insert(Task(title = taskTitle))
+                    Snackbar.make(binding.root, "Task created: $taskTitle", Snackbar.LENGTH_LONG)
+                        .setAction("View Tasks") {
+                            findNavController().navigate(R.id.nav_tasks)
+                        }.show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+
+        val checkedItems = BooleanArray(extractedTasks.size) { true }
+        val itemsArray = extractedTasks.toTypedArray()
+
+        AlertDialog.Builder(requireContext())
+            .setTitle("Extracted Tasks (${extractedTasks.size})")
+            .setMultiChoiceItems(itemsArray, checkedItems) { _, which, isChecked ->
+                checkedItems[which] = isChecked
+            }
+            .setPositiveButton("Add Selected") { _, _ ->
+                var addedCount = 0
+                for (i in checkedItems.indices) {
+                    if (checkedItems[i]) {
+                        taskViewModel.insert(Task(title = itemsArray[i]))
+                        addedCount++
+                    }
+                }
+                if (addedCount > 0) {
+                    Snackbar.make(binding.root, "$addedCount task(s) added", Snackbar.LENGTH_LONG)
+                        .setAction("View Tasks") {
+                            findNavController().navigate(R.id.nav_tasks)
+                        }.show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    companion object {
+        private const val KEY_IS_EDIT_MODE = "key_is_edit_mode"
+        private const val KEY_ORIGINAL_CONTENT = "key_original_content"
+        private const val KEY_UNSAVED_CONTENT = "key_unsaved_content"
     }
 }

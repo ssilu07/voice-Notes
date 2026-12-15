@@ -1,6 +1,7 @@
 package com.royals.voicenotes.fragments
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -26,6 +27,7 @@ import com.royals.voicenotes.Note
 import com.royals.voicenotes.NoteViewModel
 import com.royals.voicenotes.R
 import com.royals.voicenotes.SpeechHelper
+import com.royals.voicenotes.TextAnalyzer
 import com.royals.voicenotes.databinding.FragmentRecordBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -51,7 +53,8 @@ class RecordFragment : Fragment() {
     private var isListening = false
     private var currentNoteText = ""
     private var isRecognitionAvailable = false
-    private var currentLanguage = "en-US"
+    private var currentLanguage = Constants.DEFAULT_VOICE_LANGUAGE
+    private var selectedCategory = Note.CATEGORY_GENERAL
     private var currentEditingNote: Note? = null
 
     // --- YEH NAYA VARIABLE ADD KAREIN ---
@@ -88,16 +91,27 @@ class RecordFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         Log.d(TAG, "onViewCreated: Fragment view is created.")
 
+        // Load persisted voice language first
+        val prefs = requireContext().getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        currentLanguage = prefs.getString(Constants.KEY_VOICE_LANGUAGE, Constants.DEFAULT_VOICE_LANGUAGE)
+            ?: Constants.DEFAULT_VOICE_LANGUAGE
+
         // Restore state after rotation
         savedInstanceState?.let { state ->
             currentNoteText = state.getString(KEY_NOTE_TEXT, "")
-            currentLanguage = state.getString(KEY_LANGUAGE, "en-US")
+            currentLanguage = state.getString(KEY_LANGUAGE, currentLanguage)
+            selectedCategory = state.getString(KEY_CATEGORY, Note.CATEGORY_GENERAL)
             stableText = state.getString(KEY_STABLE_TEXT, "")
             binding.etNoteText.setText(currentNoteText)
             if (currentNoteText.isNotEmpty()) {
                 binding.etNoteText.setSelection(currentNoteText.length)
             }
+            updateCharCount(currentNoteText)
         }
+
+        binding.tvLanguage.text = currentLanguage.take(2).uppercase()
+        setupCategoryChips()
+        selectCategoryChip(selectedCategory)
 
         setupClickListeners()
         checkPermissionAndSetup()
@@ -109,13 +123,16 @@ class RecordFragment : Fragment() {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_NOTE_TEXT, currentNoteText)
         outState.putString(KEY_LANGUAGE, currentLanguage)
+        outState.putString(KEY_CATEGORY, selectedCategory)
         outState.putString(KEY_STABLE_TEXT, stableText)
     }
 
     companion object {
         private const val KEY_NOTE_TEXT = "key_note_text"
         private const val KEY_LANGUAGE = "key_language"
+        private const val KEY_CATEGORY = "key_category"
         private const val KEY_STABLE_TEXT = "key_stable_text"
+        private val WHITESPACE_REGEX = "\\s+".toRegex()
     }
 
     private fun observeViewModel() {
@@ -134,11 +151,34 @@ class RecordFragment : Fragment() {
         }
     }
 
+    private fun setupCategoryChips() {
+        binding.chipGroupCategory.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedCategory = when (checkedIds.firstOrNull()) {
+                R.id.chipCategoryWork -> Note.CATEGORY_WORK
+                R.id.chipCategoryPersonal -> Note.CATEGORY_PERSONAL
+                R.id.chipCategoryIdeas -> Note.CATEGORY_IDEAS
+                else -> Note.CATEGORY_GENERAL
+            }
+        }
+    }
+
+    private fun selectCategoryChip(category: String) {
+        val chipId = when (category) {
+            Note.CATEGORY_WORK -> R.id.chipCategoryWork
+            Note.CATEGORY_PERSONAL -> R.id.chipCategoryPersonal
+            Note.CATEGORY_IDEAS -> R.id.chipCategoryIdeas
+            else -> R.id.chipCategoryGeneral
+        }
+        binding.chipGroupCategory.check(chipId)
+    }
+
     private fun loadNoteForEditing(note: Note) {
         Log.d("RecordFragment", "Editing note: ${note.id}")
         binding.etNoteText.setText(note.content)
         currentNoteText = note.content // TextWatcher ise update kar dega
         currentEditingNote = note
+        selectedCategory = note.category
+        selectCategoryChip(note.category)
         binding.scrollView.smoothScrollTo(0, 0)
         Toast.makeText(requireContext(), getString(R.string.note_loaded_editing), Toast.LENGTH_SHORT).show()
     }
@@ -152,12 +192,15 @@ class RecordFragment : Fragment() {
 
                 // YEH AB MANUAL TYPING AUR FINAL RESULTS KO TRACK KAREGA
                 currentNoteText = text
-
-                val charCount = text.length
-                val wordCount = if (text.isBlank()) 0 else text.trim().split("\\s+".toRegex()).size
-                binding.tvCharCount.text = "$charCount characters • $wordCount words"
+                updateCharCount(text)
             }
         })
+    }
+
+    private fun updateCharCount(text: String) {
+        val charCount = text.length
+        val wordCount = if (text.isBlank()) 0 else text.trim().split(WHITESPACE_REGEX).size
+        binding.tvCharCount.text = "$charCount characters • $wordCount words"
     }
 
     private fun setupClickListeners() {
@@ -373,12 +416,15 @@ class RecordFragment : Fragment() {
 
     private fun animateRecordingButton() {
         viewLifecycleOwner.lifecycleScope.launch {
-            while (isListening) {
-                binding.fabRecord.animate().scaleX(1.2f).scaleY(1.2f).setDuration(Constants.RECORDING_ANIMATION_DURATION_MS).withEndAction {
-                    if (isListening) {
-                        binding.fabRecord.animate().scaleX(1.0f).scaleY(1.0f).setDuration(Constants.RECORDING_ANIMATION_DURATION_MS).start()
-                    }
-                }.start()
+            while (isListening && _binding != null) {
+                _binding?.fabRecord?.animate()?.scaleX(1.2f)?.scaleY(1.2f)
+                    ?.setDuration(Constants.RECORDING_ANIMATION_DURATION_MS)
+                    ?.withEndAction {
+                        if (isListening && _binding != null) {
+                            _binding?.fabRecord?.animate()?.scaleX(1.0f)?.scaleY(1.0f)
+                                ?.setDuration(Constants.RECORDING_ANIMATION_DURATION_MS)?.start()
+                        }
+                    }?.start()
                 delay(1000)
             }
         }
@@ -397,20 +443,27 @@ class RecordFragment : Fragment() {
             val currentTime = SimpleDateFormat("MMM dd, yyyy - HH:mm", Locale.getDefault()).format(
                 Date()
             )
-            val title = if (noteText.length > Constants.MAX_TITLE_LENGTH) noteText.substring(0, Constants.MAX_TITLE_LENGTH) + "..." else noteText
+            val title = TextAnalyzer.generateSmartTitle(noteText)
 
             if (currentEditingNote != null) {
                 // UPDATE existing note
                 val updatedNote = currentEditingNote!!.copy(
                     title = title,
                     content = noteText,
-                    timestamp = currentTime
+                    timestamp = currentTime,
+                    category = selectedCategory
                 )
                 noteViewModel.update(updatedNote)
                 currentEditingNote = null
             } else {
                 // CREATE new note
-                val note = Note(id = 0, title = title, content = noteText, timestamp = currentTime)
+                val note = Note(
+                    id = 0,
+                    title = title,
+                    content = noteText,
+                    timestamp = currentTime,
+                    category = selectedCategory
+                )
                 noteViewModel.insert(note)
             }
             clearCurrentNote()
@@ -425,6 +478,8 @@ class RecordFragment : Fragment() {
         // currentNoteText 'TextWatcher' se automatically "" set ho jayega
         currentEditingNote = null
         stableText = "" // stableText ko bhi clear karein
+        selectedCategory = Note.CATEGORY_GENERAL
+        selectCategoryChip(Note.CATEGORY_GENERAL)
         binding.tvStatus.text = "Tap microphone to start recording"
     }
 

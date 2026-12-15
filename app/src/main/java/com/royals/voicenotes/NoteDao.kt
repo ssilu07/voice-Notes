@@ -23,6 +23,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE isArchived = 0 ORDER BY isPinned DESC, id DESC")
     suspend fun getAllNotesList(): List<Note>
 
+    // Full export query — includes both active and archived notes
+    @Query("SELECT * FROM notes ORDER BY isPinned DESC, id DESC")
+    suspend fun getAllNotesIncludingArchived(): List<Note>
+
     // LIKE-based fallback for very short queries (< 2 chars) where FTS won't help
     @Query("SELECT * FROM notes WHERE isArchived = 0 AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%') ORDER BY isPinned DESC, id DESC")
     fun searchNotesLike(query: String): LiveData<List<Note>>

@@ -8,33 +8,60 @@
     android:background="@color/background"
     tools:context=".MainActivity">
 
+    <!-- Top App Bar -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/app_bar_layout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/background"
+        app:elevation="0dp"
+        app:liftOnScroll="false">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@color/background"
+            app:title="Voice Notes"
+            app:titleTextColor="@color/text_primary"
+            app:navigationIconTint="@color/text_primary" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider_color" />
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <!-- Nav Host -->
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/nav_host_fragment"
         android:name="androidx.navigation.fragment.NavHostFragment"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_marginBottom="64dp"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior"
         app:defaultNavHost="true"
         app:navGraph="@navigation/nav_graph" />
 
-    <com.google.android.material.bottomappbar.BottomAppBar
-        android:id="@+id/bottom_app_bar"
+    <!-- Symmetric 3-Tab Bottom Navigation Bar -->
+    <LinearLayout
+        android:id="@+id/bottom_nav_container"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        style="@style/Widget.MaterialComponents.BottomAppBar.Colored"
-        app:backgroundTint="@color/bottom_nav_bg"
-        app:fabCradleMargin="8dp"
-        app:fabCradleRoundedCornerRadius="20dp"
-        app:fabCradleVerticalOffset="8dp"
-        app:fabAlignmentMode="center"
-        app:contentInsetStart="0dp"
-        app:contentInsetEnd="0dp"
-        app:elevation="8dp">
+        android:orientation="vertical"
+        android:background="@color/bottom_nav_bg"
+        android:elevation="8dp">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider_color" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="64dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
@@ -55,7 +82,8 @@
                     android:layout_width="24dp"
                     android:layout_height="24dp"
                     android:src="@drawable/ic_home"
-                    app:tint="@color/primary_500" />
+                    android:contentDescription="Home"
+                    app:tint="@color/primary_accent" />
 
                 <TextView
                     android:id="@+id/tv_home"
@@ -64,8 +92,8 @@
                     android:text="Home"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    android:textColor="@color/primary_500"
-                    android:layout_marginTop="2dp" />
+                    android:textColor="@color/primary_accent"
+                    android:layout_marginTop="3dp" />
             </LinearLayout>
 
             <!-- Notes Tab -->
@@ -85,6 +113,7 @@
                     android:layout_width="24dp"
                     android:layout_height="24dp"
                     android:src="@drawable/ic_note"
+                    android:contentDescription="Notes"
                     app:tint="@color/text_hint" />
 
                 <TextView
@@ -94,14 +123,8 @@
                     android:text="Notes"
                     android:textSize="11sp"
                     android:textColor="@color/text_hint"
-                    android:layout_marginTop="2dp" />
+                    android:layout_marginTop="3dp" />
             </LinearLayout>
-
-            <!-- Center spacer for FAB cradle -->
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
 
             <!-- Tasks Tab -->
             <LinearLayout
@@ -120,6 +143,7 @@
                     android:layout_width="24dp"
                     android:layout_height="24dp"
                     android:src="@drawable/ic_task_list"
+                    android:contentDescription="Tasks"
                     app:tint="@color/text_hint" />
 
                 <TextView
@@ -129,22 +153,26 @@
                     android:text="Tasks"
                     android:textSize="11sp"
                     android:textColor="@color/text_hint"
-                    android:layout_marginTop="2dp" />
+                    android:layout_marginTop="3dp" />
             </LinearLayout>
 
         </LinearLayout>
 
-    </com.google.android.material.bottomappbar.BottomAppBar>
+    </LinearLayout>
 
+    <!-- Floating Action Button anchored bottom-end above the bottom bar -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="80dp"
         android:src="@drawable/ic_mic"
-        app:layout_anchor="@id/bottom_app_bar"
+        android:contentDescription="Record voice note"
         app:backgroundTint="@color/primary_500"
         app:tint="@android:color/white"
-        app:elevation="8dp"
+        app:elevation="6dp"
         app:fabSize="normal"
         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.FAB" />
 

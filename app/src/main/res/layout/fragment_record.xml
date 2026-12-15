@@ -61,7 +61,7 @@
                     android:layout_height="wrap_content"
                     android:text="EN"
                     android:background="@drawable/language_indicator_bg"
-                    android:textColor="@color/primary_500"
+                    android:textColor="@color/card_blue_text"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:paddingHorizontal="12dp"
@@ -91,7 +91,7 @@
                         android:layout_height="wrap_content"
                         android:text="Tap microphone to start recording"
                         android:textAlignment="center"
-                        android:textColor="@color/primary_500"
+                        android:textColor="@color/card_blue_text"
                         android:textSize="15sp"
                         android:textStyle="bold"
                         android:layout_marginBottom="20dp"
@@ -136,6 +136,85 @@
                         android:gravity="end"
                         android:layout_marginTop="10dp" />
 
+                    <!-- Category Selection -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_category"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_secondary"
+                        android:textAllCaps="true"
+                        android:letterSpacing="0.05"
+                        android:layout_marginTop="14dp"
+                        android:layout_marginBottom="6dp" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:clipToPadding="false">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupCategory"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:singleSelection="true"
+                            app:selectionRequired="true"
+                            app:chipSpacingHorizontal="8dp">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCategoryGeneral"
+                                style="@style/Widget.MaterialComponents.Chip.Choice"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/category_general"
+                                android:checked="true"
+                                android:textColor="@color/chip_text_selector"
+                                app:chipBackgroundColor="@color/chip_bg_selector"
+                                app:chipStrokeColor="@color/chip_stroke_selector"
+                                app:chipStrokeWidth="1dp"
+                                app:chipCornerRadius="20dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCategoryWork"
+                                style="@style/Widget.MaterialComponents.Chip.Choice"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/category_work"
+                                android:textColor="@color/chip_text_selector"
+                                app:chipBackgroundColor="@color/chip_bg_selector"
+                                app:chipStrokeColor="@color/chip_stroke_selector"
+                                app:chipStrokeWidth="1dp"
+                                app:chipCornerRadius="20dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCategoryPersonal"
+                                style="@style/Widget.MaterialComponents.Chip.Choice"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/category_personal"
+                                android:textColor="@color/chip_text_selector"
+                                app:chipBackgroundColor="@color/chip_bg_selector"
+                                app:chipStrokeColor="@color/chip_stroke_selector"
+                                app:chipStrokeWidth="1dp"
+                                app:chipCornerRadius="20dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCategoryIdeas"
+                                style="@style/Widget.MaterialComponents.Chip.Choice"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/category_ideas"
+                                android:textColor="@color/chip_text_selector"
+                                app:chipBackgroundColor="@color/chip_bg_selector"
+                                app:chipStrokeColor="@color/chip_stroke_selector"
+                                app:chipStrokeWidth="1dp"
+                                app:chipCornerRadius="20dp" />
+
+                        </com.google.android.material.chip.ChipGroup>
+                    </HorizontalScrollView>
+
                     <!-- Action Buttons -->
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -151,7 +230,7 @@
                             android:layout_weight="1"
                             android:layout_marginEnd="8dp"
                             android:text="Clear"
-                            android:textColor="@color/red_500"
+                            android:textColor="@color/card_red_text"
                             android:textSize="14sp"
                             android:background="@drawable/button_outline_red"
                             android:textAllCaps="false"

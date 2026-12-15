@@ -14,21 +14,21 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="20dp"
-        android:paddingTop="24dp"
-        android:paddingBottom="16dp">
+        android:paddingTop="16dp"
+        android:paddingBottom="96dp">
 
         <!-- Greeting Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:layout_marginBottom="24dp">
+            android:layout_marginBottom="22dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Voice Notes"
-                android:textSize="28sp"
+                android:text="Welcome back"
+                android:textSize="26sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"
                 android:letterSpacing="-0.02" />
@@ -54,18 +54,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginBottom="28dp">
+            android:layout_marginBottom="26dp">
 
             <!-- Start Recording Card -->
-            <FrameLayout
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_start_recording"
                 android:layout_width="0dp"
-                android:layout_height="140dp"
+                android:layout_height="144dp"
                 android:layout_weight="1"
                 android:layout_marginEnd="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:foreground="?android:attr/selectableItemBackground">
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp"
+                app:rippleColor="#33FFFFFF">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -90,6 +93,7 @@
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_mic"
+                            android:contentDescription="Start Recording"
                             app:tint="@android:color/white" />
                     </FrameLayout>
 
@@ -100,20 +104,23 @@
                         android:textColor="@android:color/white"
                         android:textSize="16sp"
                         android:textStyle="bold"
-                        android:lineSpacingMultiplier="1.1" />
+                        android:lineSpacingMultiplier="1.15" />
                 </LinearLayout>
-            </FrameLayout>
+            </com.google.android.material.card.MaterialCardView>
 
             <!-- New Text Note Card -->
-            <FrameLayout
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_new_text_note"
                 android:layout_width="0dp"
-                android:layout_height="140dp"
+                android:layout_height="144dp"
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:foreground="?android:attr/selectableItemBackground">
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp"
+                app:rippleColor="#33FFFFFF">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -138,6 +145,7 @@
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_edit"
+                            android:contentDescription="New Text Note"
                             app:tint="@android:color/white" />
                     </FrameLayout>
 
@@ -148,9 +156,9 @@
                         android:textColor="@android:color/white"
                         android:textSize="16sp"
                         android:textStyle="bold"
-                        android:lineSpacingMultiplier="1.1" />
+                        android:lineSpacingMultiplier="1.15" />
                 </LinearLayout>
-            </FrameLayout>
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
 
@@ -166,13 +174,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginBottom="28dp">
+            android:layout_marginBottom="26dp">
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_summarize"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp"
                 android:layout_marginEnd="8dp"
@@ -201,7 +211,8 @@
                             android:layout_height="20dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_lightbulb"
-                            app:tint="@color/yellow_600" />
+                            android:contentDescription="Summarize"
+                            app:tint="@color/card_orange_text" />
                     </FrameLayout>
 
                     <TextView
@@ -227,6 +238,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp"
                 android:layout_marginStart="8dp"
@@ -255,7 +268,8 @@
                             android:layout_height="20dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_tag"
-                            app:tint="@color/purple_600" />
+                            android:contentDescription="Generate Tags"
+                            app:tint="@color/card_purple_text" />
                     </FrameLayout>
 
                     <TextView
@@ -269,7 +283,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="from Audio"
+                        android:text="from Notes"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp"
                         android:layout_marginTop="2dp" />
@@ -294,12 +308,18 @@
                 android:text="RECENT NOTES" />
 
             <TextView
+                android:id="@+id/tv_see_all"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="See All"
-                android:textColor="@color/primary_500"
+                android:textColor="@color/primary_accent"
                 android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackgroundBorderless" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

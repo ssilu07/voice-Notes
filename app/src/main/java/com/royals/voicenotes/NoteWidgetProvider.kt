@@ -3,6 +3,7 @@ package com.royals.voicenotes
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -34,6 +35,15 @@ class NoteWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_OPEN_NOTE = "com.royals.voicenotes.ACTION_OPEN_NOTE"
+
+        fun refreshWidgets(context: Context) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val componentName = ComponentName(context, NoteWidgetProvider::class.java)
+            val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
+            if (appWidgetIds.isNotEmpty()) {
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.listViewWidget)
+            }
+        }
 
         fun updateAppWidget(
             context: Context,

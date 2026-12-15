@@ -147,6 +147,14 @@ class NoteViewModel @Inject constructor(
         repository.getNoteById(noteId)
     }
 
+    suspend fun getAllNotesIncludingArchived(): List<Note> = withContext(Dispatchers.IO) {
+        repository.getAllNotesIncludingArchived()
+    }
+
+    suspend fun insertAndReturnId(note: Note): Long = withContext(Dispatchers.IO) {
+        repository.insert(note)
+    }
+
     private fun updateStatistics() = viewModelScope.launch {
         try {
             val count = withContext(Dispatchers.IO) { repository.getNotesCount() }

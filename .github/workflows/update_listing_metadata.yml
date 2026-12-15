@@ -1,0 +1,38 @@
+name: Update Play Store Listing Metadata
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'play_store_listing/**'
+      - 'update_playstore_metadata.py'
+      - '.github/workflows/update_listing_metadata.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: playstore-metadata-update
+  cancel-in-progress: false
+
+jobs:
+  update-metadata:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Google API dependencies
+        run: |
+          pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib
+
+      - name: Update Google Play Store Listing
+        env:
+          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+        run: |
+          python update_playstore_metadata.py

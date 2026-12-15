@@ -56,6 +56,10 @@ class HomeFragment : Fragment() {
         binding.cardGenerateTags.setOnClickListener {
             showNoteSelectorForTags()
         }
+
+        binding.tvSeeAll.setOnClickListener {
+            findNavController().navigate(R.id.nav_saved_notes)
+        }
     }
 
     private fun setupRecyclerView() {
@@ -93,6 +97,9 @@ class HomeFragment : Fragment() {
             onDeleteClick = {
                 noteViewModel.delete(note)
                 Toast.makeText(requireContext(), getString(R.string.audio_recording_deleted), Toast.LENGTH_SHORT).show()
+            },
+            onCreateTextNote = { textNote ->
+                noteViewModel.insert(textNote)
             }
         ).show()
     }
@@ -125,7 +132,7 @@ class HomeFragment : Fragment() {
                 val note = notes[which]
                 viewLifecycleOwner.lifecycleScope.launch {
                     val summary = withContext(Dispatchers.Default) {
-                        TextAnalyzer.summarize(note.content)
+                        TextAnalyzer.summarize(RichTextHelper.stripHtml(note.content))
                     }
                     AlertDialog.Builder(requireContext())
                         .setTitle(getString(R.string.summary_title))
@@ -153,7 +160,7 @@ class HomeFragment : Fragment() {
                 val note = notes[which]
                 viewLifecycleOwner.lifecycleScope.launch {
                     val tags = withContext(Dispatchers.Default) {
-                        TextAnalyzer.generateTags(note.content)
+                        TextAnalyzer.generateTags(RichTextHelper.stripHtml(note.content))
                     }
                     val tagsText = if (tags.isEmpty()) getString(R.string.no_tags_generated)
                     else tags.joinToString("  ")

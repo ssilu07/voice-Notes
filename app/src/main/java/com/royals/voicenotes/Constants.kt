@@ -22,7 +22,9 @@ object Constants {
     const val TIMER_UPDATE_INTERVAL_MS = 100L
     const val RECORDING_ANIMATION_DURATION_MS = 500L
 
-    // Biometric preferences
+    // Biometric & user preferences
     const val PREFS_NAME = "voicenotes_secure_prefs"
     const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
+    const val KEY_VOICE_LANGUAGE = "voice_language"
+    const val DEFAULT_VOICE_LANGUAGE = "en-US"
 }

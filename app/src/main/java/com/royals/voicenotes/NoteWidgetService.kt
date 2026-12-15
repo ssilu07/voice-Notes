@@ -37,6 +37,11 @@ class NoteWidgetFactory(private val context: Context) : RemoteViewsService.Remot
                 cursor.getLong(reminderTimeIndex)
             } else null
 
+            val audioPathIndex = cursor.getColumnIndex("audioFilePath")
+            val audioFilePath = if (audioPathIndex >= 0 && !cursor.isNull(audioPathIndex)) {
+                cursor.getString(audioPathIndex)
+            } else null
+
             loadedNotes.add(
                 Note(
                     id = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
@@ -44,7 +49,7 @@ class NoteWidgetFactory(private val context: Context) : RemoteViewsService.Remot
                     content = cursor.getString(cursor.getColumnIndexOrThrow("content")),
                     timestamp = cursor.getString(cursor.getColumnIndexOrThrow("timestamp")),
                     noteType = cursor.getString(cursor.getColumnIndexOrThrow("noteType")),
-                    audioFilePath = cursor.getString(cursor.getColumnIndex("audioFilePath")),
+                    audioFilePath = audioFilePath,
                     isPinned = cursor.getInt(cursor.getColumnIndexOrThrow("isPinned")) == 1,
                     category = cursor.getString(cursor.getColumnIndexOrThrow("category")),
                     isArchived = cursor.getInt(cursor.getColumnIndexOrThrow("isArchived")) == 1,
@@ -67,7 +72,8 @@ class NoteWidgetFactory(private val context: Context) : RemoteViewsService.Remot
         val views = RemoteViews(context.packageName, R.layout.widget_note_item)
 
         views.setTextViewText(R.id.tvWidgetNoteTitle, note.title)
-        views.setTextViewText(R.id.tvWidgetNotePreview, note.content.take(80))
+        val plainContent = RichTextHelper.stripHtml(note.content).trim()
+        views.setTextViewText(R.id.tvWidgetNotePreview, plainContent.take(80))
 
         // Set fill-in intent for item click
         val fillInIntent = Intent().apply {

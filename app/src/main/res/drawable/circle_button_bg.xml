@@ -3,8 +3,8 @@
     android:color="#406366F1">
     <item>
         <shape android:shape="oval">
-            <solid android:color="@color/primary_50" />
-            <stroke android:width="2dp" android:color="@color/primary_200" />
+            <solid android:color="@color/card_blue_bg" />
+            <stroke android:width="2dp" android:color="@color/badge_blue_stroke" />
         </shape>
     </item>
 </ripple>

@@ -141,21 +141,31 @@ object RichTextHelper {
 
     /**
      * Convert HTML back to SpannableStringBuilder for display.
+     * Trims trailing newlines that Html.fromHtml may append.
      */
     fun fromHtml(html: String): SpannableStringBuilder {
-        @Suppress("DEPRECATION")
-        val spanned = android.text.Html.fromHtml(html)
-        return SpannableStringBuilder(spanned)
+        val spanned = androidx.core.text.HtmlCompat.fromHtml(
+            html,
+            androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY
+        )
+        val builder = SpannableStringBuilder(spanned)
+        while (builder.isNotEmpty() && builder[builder.length - 1] == '\n') {
+            builder.delete(builder.length - 1, builder.length)
+        }
+        return builder
     }
 
     /**
      * Strip HTML tags for plain text operations (search, export, etc.)
      */
     fun stripHtml(html: String): String {
-        return html.replace(Regex("<[^>]*>"), "")
+        return html.replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("<[^>]*>"), "")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&amp;", "&")
-            .replace("<br>", "\n")
+            .replace("&nbsp;", " ")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
     }
 }
