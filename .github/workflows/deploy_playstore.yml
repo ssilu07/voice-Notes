@@ -45,7 +45,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest --refresh-dependencies --stacktrace
 
       - name: Prepare Signing Keystore
         env:
